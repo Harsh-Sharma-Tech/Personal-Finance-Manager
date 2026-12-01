@@ -1,0 +1,322 @@
+/*
+ * Moneta frontend
+ * ----------------
+ * Current data source: browser localStorage (sample data on first launch).
+ * Future integration: replace FinanceApi methods with fetch() calls to the
+ * Java/Spring Boot REST API. Keep the UI event handlers independent of storage.
+ */
+
+const STORAGE_KEY = "moneta.transactions.v1";
+const API_BASE_URL = "http://localhost:8080/api"; // Future Java REST API base URL.
+
+const CATEGORY_META = {
+  Food: { color: "#79d98e", icon: "☕" },
+  Shopping: { color: "#e7a16d", icon: "◇" },
+  Transport: { color: "#8f9fea", icon: "↗" },
+  Education: { color: "#bd8be5", icon: "▤" },
+  Salary: { color: "#79d98e", icon: "↙" },
+  Freelancing: { color: "#79d98e", icon: "⌘" },
+  Other: { color: "#a5b1a8", icon: "＋" }
+};
+
+const sampleTransactions = [
+  { id: "seed-1", description: "Freelancing", amount: 15000, type: "INCOME", category: "Freelancing", date: "2026-09-13" },
+  { id: "seed-2", description: "Food", amount: 500, type: "EXPENSE", category: "Food", date: "2026-09-14" },
+  { id: "seed-3", description: "Shopping", amount: 2000, type: "EXPENSE", category: "Shopping", date: "2026-09-15" },
+  { id: "seed-4", description: "Scholarship", amount: 5000, type: "INCOME", category: "Education", date: "2026-09-16" },
+  { id: "seed-5", description: "Transport", amount: 300, type: "EXPENSE", category: "Transport", date: "2026-09-17" }
+];
+
+// API adapter: local implementation today; REST implementation can replace it later.
+const FinanceApi = {
+  async getTransactions() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === null) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sampleTransactions));
+      return [...sampleTransactions];
+    }
+    try {
+      const parsed = JSON.parse(saved);
+      return Array.isArray(parsed) ? parsed : [...sampleTransactions];
+    } catch {
+      return [...sampleTransactions];
+    }
+  },
+
+  async createTransaction(transaction) {
+    const transactions = await this.getTransactions();
+    const created = { ...transaction, id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) };
+    transactions.unshift(created);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+    return created;
+  },
+
+  // Future examples:
+  // async getTransactions() {
+  //   const response = await fetch(`${API_BASE_URL}/transactions`);
+  //   if (!response.ok) throw new Error("Could not load transactions");
+  //   return response.json();
+  // },
+  // async createTransaction(transaction) {
+  //   const response = await fetch(`${API_BASE_URL}/transactions`, {
+  //     method: "POST",
+  //     headers: { "Content-Type": "application/json" },
+  //     body: JSON.stringify(transaction)
+  //   });
+  //   if (!response.ok) throw new Error("Could not save transaction");
+  //   return response.json();
+  // }
+};
+
+let transactions = [];
+let selectedType = "EXPENSE";
+
+const $ = (selector) => document.querySelector(selector);
+const currency = (value) => new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2
+}).format(value);
+const shortCurrency = (value) => {
+  if (value >= 100000) return `₹${(value / 100000).toFixed(1)}L`;
+  if (value >= 1000) return `₹${(value / 1000).toFixed(1)}k`;
+  return `₹${Math.round(value)}`;
+};
+const formatDate = (dateString) => new Intl.DateTimeFormat("en-IN", {
+  day: "2-digit", month: "short", year: "numeric"
+}).format(new Date(`${dateString}T00:00:00`));
+
+function getTotals(items = transactions) {
+  return items.reduce((totals, item) => {
+    if (item.type === "INCOME") totals.income += Number(item.amount);
+    if (item.type === "EXPENSE") totals.expenses += Number(item.amount);
+    return totals;
+  }, { income: 0, expenses: 0 });
+}
+
+function renderSummary() {
+  const { income, expenses } = getTotals();
+  const balance = income - expenses;
+  const savings = income > 0 ? (balance / income) * 100 : 0;
+  $("#totalBalance").textContent = currency(balance);
+  $("#totalIncome").textContent = currency(income);
+  $("#totalExpenses").textContent = currency(expenses);
+  $("#savingsRate").textContent = `${savings.toFixed(1)}%`;
+  $("#incomeCaption").textContent = shortCurrency(income);
+  $("#expenseCaption").textContent = shortCurrency(expenses);
+  $("#donutTotal").textContent = shortCurrency(expenses);
+}
+
+function renderBars() {
+  const { income, expenses } = getTotals();
+  const maxValue = Math.max(income, expenses, 1000);
+  const incomeHeight = Math.max(2, income / maxValue * 100);
+  const expenseHeight = Math.max(2, expenses / maxValue * 100);
+  const periods = [
+    { label: "Income", income: incomeHeight, expense: expenseHeight },
+    { label: "Current", income: incomeHeight, expense: expenseHeight }
+  ];
+  $("#barGroups").innerHTML = periods.map((period) => `
+    <div class="bar-group">
+      <div class="bar income" style="height:${period.income}%"></div>
+      <div class="bar expense" style="height:${period.expense}%"></div>
+      <span class="bar-label">${period.label}</span>
+    </div>`).join("");
+}
+
+function renderCategories() {
+  const expenses = transactions.filter((t) => t.type === "EXPENSE");
+  const totals = expenses.reduce((acc, item) => {
+    acc[item.category] = (acc[item.category] || 0) + Number(item.amount);
+    return acc;
+  }, {});
+  const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  const total = sorted.reduce((sum, [, amount]) => sum + amount, 0);
+
+  if (!total) {
+    $("#donutChart").style.background = "conic-gradient(#344238 0 100%)";
+    $("#categoryLegend").innerHTML = '<p class="muted">No expenses recorded yet.</p>';
+    return;
+  }
+
+  let current = 0;
+  const segments = sorted.map(([name, amount]) => {
+    const start = current;
+    current += amount / total * 100;
+    return `${CATEGORY_META[name]?.color || CATEGORY_META.Other.color} ${start}% ${current}%`;
+  });
+  $("#donutChart").style.background = `conic-gradient(${segments.join(",")})`;
+  $("#categoryLegend").innerHTML = sorted.slice(0, 4).map(([name, amount]) => `
+    <div class="category-item">
+      <i class="category-color" style="background:${CATEGORY_META[name]?.color || CATEGORY_META.Other.color}"></i>
+      <span>${escapeHtml(name)}</span><strong>${Math.round(amount / total * 100)}%</strong>
+    </div>`).join("");
+}
+
+function renderTransactions() {
+  const query = $("#searchInput").value.trim().toLowerCase();
+  const type = $("#typeFilter").value;
+  const filtered = transactions.filter((item) => {
+    const matchesQuery = `${item.description} ${item.category} ${item.type}`.toLowerCase().includes(query);
+    return matchesQuery && (type === "all" || item.type === type);
+  });
+
+  $("#transactionRows").innerHTML = filtered.map((item) => {
+    const isIncome = item.type === "INCOME";
+    const meta = CATEGORY_META[item.category] || CATEGORY_META.Other;
+    return `<tr>
+      <td><div class="transaction-name"><span class="transaction-icon ${isIncome ? "" : "expense"}">${meta.icon}</span>${escapeHtml(item.description)}</div></td>
+      <td><span class="category-pill">${escapeHtml(item.category)}</span></td>
+      <td>${formatDate(item.date)}</td>
+      <td><span class="type-label ${isIncome ? "income" : "expense"}">${isIncome ? "Income" : "Expense"}</span></td>
+      <td class="amount-cell ${isIncome ? "income" : "expense"}">${isIncome ? "+" : "−"}${currency(Number(item.amount))}</td>
+      <td><button class="row-menu" title="Delete transaction" aria-label="Delete ${escapeHtml(item.description)}" data-delete="${escapeHtml(item.id)}">···</button></td>
+    </tr>`;
+  }).join("");
+
+  $("#emptyState").classList.toggle("hidden", filtered.length !== 0);
+  $("#transactionCount").textContent = `Showing ${filtered.length} of ${transactions.length} transactions`;
+}
+
+function renderAll() {
+  renderSummary();
+  renderBars();
+  renderCategories();
+  renderTransactions();
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
+  })[char]);
+}
+
+function populateCategories() {
+  const options = selectedType === "INCOME"
+    ? ["Salary", "Freelancing", "Education", "Other"]
+    : ["Food", "Shopping", "Transport", "Education", "Other"];
+  $("#transactionCategory").innerHTML = options.map((category) => `<option value="${category}">${category}</option>`).join("");
+}
+
+function openModal() {
+  $("#modalBackdrop").classList.remove("hidden");
+  $("#transactionTitle").focus();
+}
+function closeModal() {
+  $("#modalBackdrop").classList.add("hidden");
+  $("#transactionForm").reset();
+  $("#formError").classList.add("hidden");
+  selectedType = "EXPENSE";
+  updateTypeToggle();
+  populateCategories();
+}
+function updateTypeToggle() {
+  document.querySelectorAll(".type-option").forEach((button) => {
+    button.classList.toggle("active", button.dataset.type === selectedType);
+  });
+  $("#transactionType").value = selectedType;
+}
+
+function showToast(message) {
+  $("#toast p").textContent = message;
+  $("#toast").classList.remove("hidden");
+  window.clearTimeout(showToast.timer);
+  showToast.timer = window.setTimeout(() => $("#toast").classList.add("hidden"), 2600);
+}
+
+function setGreeting() {
+  const now = new Date();
+  const hour = now.getHours();
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  document.querySelector(".page-heading h1").innerHTML = `${greeting}, Harsh <span class="wave">✳</span>`;
+  $("#greetingDate").textContent = new Intl.DateTimeFormat("en-IN", {
+    weekday: "long", month: "long", day: "numeric"
+  }).format(now).toUpperCase();
+}
+
+$("#openTransaction").addEventListener("click", openModal);
+$("#closeModal").addEventListener("click", closeModal);
+$("#cancelModal").addEventListener("click", closeModal);
+$("#modalBackdrop").addEventListener("click", (event) => {
+  if (event.target === $("#modalBackdrop")) closeModal();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeModal();
+});
+
+document.querySelectorAll(".type-option").forEach((button) => {
+  button.addEventListener("click", () => {
+    selectedType = button.dataset.type;
+    updateTypeToggle();
+    populateCategories();
+  });
+});
+
+$("#transactionForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const amount = Number($("#transactionAmount").value);
+  const description = $("#transactionTitle").value.trim();
+  const date = $("#transactionDate").value;
+  const category = $("#transactionCategory").value;
+  const error = $("#formError");
+
+  if (!description || !date || !category || !Number.isFinite(amount) || amount <= 0) {
+    error.textContent = "Enter a description, valid date, category and amount greater than zero.";
+    error.classList.remove("hidden");
+    return;
+  }
+
+  try {
+    const created = await FinanceApi.createTransaction({
+      description, amount, date, category, type: selectedType
+    });
+    transactions.unshift(created);
+    renderAll();
+    closeModal();
+    showToast("Transaction added successfully");
+  } catch (err) {
+    error.textContent = err.message || "Could not save transaction. Please try again.";
+    error.classList.remove("hidden");
+  }
+});
+
+$("#searchInput").addEventListener("input", renderTransactions);
+$("#typeFilter").addEventListener("change", renderTransactions);
+$("#periodSelect").addEventListener("change", () => {
+  // The starter dataset has no month-by-month series yet. The control is a
+  // placeholder for a future date-filtered Java API / monthly aggregation.
+  showToast($("#periodSelect").value === "month" ? "Monthly view will use dated records" : "Showing all recorded activity");
+});
+
+$("#transactionRows").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-delete]");
+  if (!button) return;
+  const id = button.dataset.delete;
+  const target = transactions.find((item) => String(item.id) === String(id));
+  if (!target) return;
+  if (!window.confirm(`Delete "${target.description}"?`)) return;
+  transactions = transactions.filter((item) => String(item.id) !== String(id));
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+  renderAll();
+  showToast("Transaction deleted");
+});
+
+$("#viewCategories").addEventListener("click", () => {
+  $("#categories").scrollIntoView({ behavior: "smooth", block: "center" });
+});
+document.querySelectorAll(".nav-link").forEach((link) => {
+  link.addEventListener("click", () => {
+    document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
+    link.classList.add("active");
+    $("#pageTitle").textContent = link.textContent.trim();
+    if (window.innerWidth <= 760) $("#sidebar").classList.remove("open");
+  });
+});
+$("#menuToggle").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
+
+async function init() {
+  setGreeting();
+  populateCategories();
+  $("#transactionDate").value = new Date().toISOString().slice(0, 10);
+  transactions = await FinanceApi.getTransactions();
+  renderAll();
+}
+init();
