@@ -44,7 +44,7 @@ In the Java part:
 ![Adding Transaction](screenshots/AddingANewTransaction.png)
 
 ### Transaction History
-![Transaction History](screenshots/TransactionHistory.png)
+![Transaction History](screenshots/TransactionsHistory.png)
 
 ### Updating Transaction History
 ![Updating Transaction History](screenshots/UpdatingHistory.png)
