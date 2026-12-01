@@ -37,19 +37,20 @@ In the Java part:
 ## Screenshots
 
 ### Dashboard
-![Dashboard](screenshots/dashboard.png)
+![Dashboard](screenshots/FrontendOverview.png)
 
-### Add Expense
-![Add Expense](screenshots/add-expense.png)
-
-### Add Income
-![Add Income](screenshots/add-income.png)
+### Add Transaction
+![New Transaction](screenshots/NewTransaction.png)
+![Adding Transaction](screenshots/AddingANewTransaction.png)
 
 ### Transaction History
-![Transaction History](screenshots/transaction-history.png)
+![Transaction History](screenshots/TransactionHistory.png)
+
+### Updating Transaction History
+![Updating Transaction History](screenshots/UpdatingHistory.png)
 
 ### Development Process
-![Development Process](screenshots/development-process.png)
+![Development Process](screenshots/BehindTheScenes.png)
 
 ## Technologies
 
