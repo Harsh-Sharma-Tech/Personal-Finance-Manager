@@ -29,26 +29,43 @@ const sampleTransactions = [
 
 // API adapter: local implementation today; REST implementation can replace it later.
 const FinanceApi = {
+  _items: null,
+
   async getTransactions() {
+    if (this._items !== null) {
+      return [...this._items];
+    }
     const saved = localStorage.getItem(STORAGE_KEY);
     if (saved === null) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(sampleTransactions));
-      return [...sampleTransactions];
+      this._items = [...sampleTransactions];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
+      return [...this._items];
     }
     try {
       const parsed = JSON.parse(saved);
-      return Array.isArray(parsed) ? parsed : [...sampleTransactions];
+      this._items = Array.isArray(parsed) ? parsed : [...sampleTransactions];
     } catch {
-      return [...sampleTransactions];
+      this._items = [...sampleTransactions];
     }
+    return [...this._items];
   },
 
   async createTransaction(transaction) {
-    const transactions = await this.getTransactions();
+    if (this._items === null) {
+      await this.getTransactions();
+    }
     const created = { ...transaction, id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) };
-    transactions.unshift(created);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+    this._items.unshift(created);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
     return created;
+  },
+
+  async deleteTransaction(id) {
+    if (this._items === null) {
+      await this.getTransactions();
+    }
+    this._items = this._items.filter((item) => String(item.id) !== String(id));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
   },
 
   // Future examples:
@@ -84,7 +101,15 @@ const formatDate = (dateString) => new Intl.DateTimeFormat("en-IN", {
   day: "2-digit", month: "short", year: "numeric"
 }).format(new Date(`${dateString}T00:00:00`));
 
-function getTotals(items = transactions) {
+function getActiveTransactions() {
+  if ($("#periodSelect").value === "month") {
+    const currentMonth = new Date().toISOString().slice(0, 7);
+    return transactions.filter((t) => t.date.startsWith(currentMonth));
+  }
+  return transactions;
+}
+
+function getTotals(items = getActiveTransactions()) {
   return items.reduce((totals, item) => {
     if (item.type === "INCOME") totals.income += Number(item.amount);
     if (item.type === "EXPENSE") totals.expenses += Number(item.amount);
@@ -105,25 +130,53 @@ function renderSummary() {
   $("#donutTotal").textContent = shortCurrency(expenses);
 }
 
+function formatMonthLabel(monthKey) {
+  const [year, month] = monthKey.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(year, month - 1, 1));
+}
+
 function renderBars() {
-  const { income, expenses } = getTotals();
-  const maxValue = Math.max(income, expenses, 1000);
-  const incomeHeight = Math.max(2, income / maxValue * 100);
-  const expenseHeight = Math.max(2, expenses / maxValue * 100);
-  const periods = [
-    { label: "Income", income: incomeHeight, expense: expenseHeight },
-    { label: "Current", income: incomeHeight, expense: expenseHeight }
-  ];
-  $("#barGroups").innerHTML = periods.map((period) => `
-    <div class="bar-group">
-      <div class="bar income" style="height:${period.income}%"></div>
-      <div class="bar expense" style="height:${period.expense}%"></div>
-      <span class="bar-label">${period.label}</span>
-    </div>`).join("");
+  const active = getActiveTransactions();
+  const byMonth = active.reduce((acc, item) => {
+    const key = item.date.slice(0, 7);
+    if (!acc[key]) acc[key] = { income: 0, expense: 0 };
+    if (item.type === "INCOME") acc[key].income += Number(item.amount);
+    if (item.type === "EXPENSE") acc[key].expense += Number(item.amount);
+    return acc;
+  }, {});
+
+  const sortedMonths = Object.keys(byMonth).sort();
+  const maxValue = sortedMonths.reduce(
+    (max, key) => Math.max(max, byMonth[key].income, byMonth[key].expense),
+    1000
+  );
+
+  const yLabels = [1, 0.75, 0.5, 0.25, 0].map((ratio) => {
+    const val = Math.round(maxValue * ratio);
+    return `<span>${val === 0 ? "0" : shortCurrency(val).replace("₹", "")}</span>`;
+  });
+  $(".chart-y-labels").innerHTML = yLabels.join("");
+
+  if (sortedMonths.length === 0) {
+    $("#barGroups").innerHTML = '<div class="bar-group"><span class="bar-label">No data</span></div>';
+    return;
+  }
+
+  $("#barGroups").innerHTML = sortedMonths.map((key) => {
+    const { income, expense } = byMonth[key];
+    const incomeHeight = income > 0 ? Math.max(2, (income / maxValue) * 100) : 0;
+    const expenseHeight = expense > 0 ? Math.max(2, (expense / maxValue) * 100) : 0;
+    return `
+      <div class="bar-group">
+        <div class="bar income" style="height:${incomeHeight}%" title="Income: ${currency(income)}"></div>
+        <div class="bar expense" style="height:${expenseHeight}%" title="Expenses: ${currency(expense)}"></div>
+        <span class="bar-label">${escapeHtml(formatMonthLabel(key))}</span>
+      </div>`;
+  }).join("");
 }
 
 function renderCategories() {
-  const expenses = transactions.filter((t) => t.type === "EXPENSE");
+  const expenses = getActiveTransactions().filter((t) => t.type === "EXPENSE");
   const totals = expenses.reduce((acc, item) => {
     acc[item.category] = (acc[item.category] || 0) + Number(item.amount);
     return acc;
@@ -152,9 +205,10 @@ function renderCategories() {
 }
 
 function renderTransactions() {
+  const active = getActiveTransactions();
   const query = $("#searchInput").value.trim().toLowerCase();
   const type = $("#typeFilter").value;
-  const filtered = transactions.filter((item) => {
+  const filtered = active.filter((item) => {
     const matchesQuery = `${item.description} ${item.category} ${item.type}`.toLowerCase().includes(query);
     return matchesQuery && (type === "all" || item.type === type);
   });
@@ -173,7 +227,7 @@ function renderTransactions() {
   }).join("");
 
   $("#emptyState").classList.toggle("hidden", filtered.length !== 0);
-  $("#transactionCount").textContent = `Showing ${filtered.length} of ${transactions.length} transactions`;
+  $("#transactionCount").textContent = `Showing ${filtered.length} of ${active.length} transactions`;
 }
 
 function renderAll() {
@@ -265,10 +319,10 @@ $("#transactionForm").addEventListener("submit", async (event) => {
   }
 
   try {
-    const created = await FinanceApi.createTransaction({
+    await FinanceApi.createTransaction({
       description, amount, date, category, type: selectedType
     });
-    transactions.unshift(created);
+    transactions = await FinanceApi.getTransactions();
     renderAll();
     closeModal();
     showToast("Transaction added successfully");
@@ -281,26 +335,26 @@ $("#transactionForm").addEventListener("submit", async (event) => {
 $("#searchInput").addEventListener("input", renderTransactions);
 $("#typeFilter").addEventListener("change", renderTransactions);
 $("#periodSelect").addEventListener("change", () => {
-  // The starter dataset has no month-by-month series yet. The control is a
-  // placeholder for a future date-filtered Java API / monthly aggregation.
-  showToast($("#periodSelect").value === "month" ? "Monthly view will use dated records" : "Showing all recorded activity");
+  renderAll();
 });
 
-$("#transactionRows").addEventListener("click", (event) => {
+$("#transactionRows").addEventListener("click", async (event) => {
   const button = event.target.closest("[data-delete]");
   if (!button) return;
   const id = button.dataset.delete;
   const target = transactions.find((item) => String(item.id) === String(id));
   if (!target) return;
   if (!window.confirm(`Delete "${target.description}"?`)) return;
-  transactions = transactions.filter((item) => String(item.id) !== String(id));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(transactions));
+  await FinanceApi.deleteTransaction(id);
+  transactions = await FinanceApi.getTransactions();
   renderAll();
   showToast("Transaction deleted");
 });
 
 $("#viewCategories").addEventListener("click", () => {
-  $("#categories").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("#typeFilter").value = "EXPENSE";
+  renderTransactions();
+  $("#transactions").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 document.querySelectorAll(".nav-link").forEach((link) => {
   link.addEventListener("click", () => {

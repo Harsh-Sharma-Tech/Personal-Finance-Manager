@@ -6,55 +6,56 @@ public class Transaction
     private int id;
     private double amount;
     private String description;
-    private String type;
+    private TransactionType type;
     private String category;
-    private String date;
+    private LocalDate date;
 
-    public Transaction(double AMOUNT, String DESCRIPTION, String TYPE, String DATE)
+    public Transaction(double amount, String description, TransactionType type, String date)
     {
-        this(AMOUNT, DESCRIPTION, TYPE, DESCRIPTION, DATE);
+        this(amount, description, type, description, date);
     }
 
-    public Transaction(double AMOUNT, String DESCRIPTION, String TYPE, String CATEGORY, String DATE)
+    public Transaction(double amount, String description, TransactionType type, String category, String date)
     {
-        if(AMOUNT>0)
-        {
-            this.amount = AMOUNT;
-        }
-        else
+        if (amount <= 0)
         {
             throw new IllegalArgumentException("Amount must be greater than 0.");
         }
-        this.description = DESCRIPTION;
-        this.category = CATEGORY;
-        if(TYPE == null)
+        this.amount = amount;
+
+        if (description == null || description.trim().isEmpty())
         {
-            throw new NullPointerException("type cannot be null");
+            throw new IllegalArgumentException("Description cannot be null or blank.");
         }
-        else if(TYPE.equalsIgnoreCase("INCOME") || TYPE.equalsIgnoreCase("EXPENSE"))
+        this.description = description.trim();
+
+        if (category == null || category.trim().isEmpty())
         {
-            this.type = TYPE.toUpperCase();
+            throw new IllegalArgumentException("Category cannot be null or blank.");
         }
-        else
+        this.category = category.trim();
+
+        if (type == null)
         {
-            throw new IllegalArgumentException("Transaction type can only be income or expense(case insensitive)");
+            throw new IllegalArgumentException("Transaction type cannot be null.");
         }
+        this.type = type;
+
         try
         {
-            LocalDate.parse(DATE);
+            this.date = LocalDate.parse(date);
         }
-        catch(DateTimeParseException | NullPointerException e)
+        catch (DateTimeParseException | NullPointerException e)
         {
             throw new IllegalArgumentException("Date must be in YYYY-MM-DD format.");
         }
-        this.date = DATE;
     }
 
     public int getId()
     {
         return this.id;
     }
-    public void setId(int id)
+    void setId(int id)
     {
         this.id = id;
     }
@@ -66,7 +67,7 @@ public class Transaction
     {
         return this.description;
     }
-    public String getType()
+    public TransactionType getType()
     {
         return this.type;
     }
@@ -74,7 +75,7 @@ public class Transaction
     {
         return this.category;
     }
-    public String getDate()
+    public LocalDate getDate()
     {
         return this.date;
     }
