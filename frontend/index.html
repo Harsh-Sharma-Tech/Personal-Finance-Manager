@@ -3,11 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#101411">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Moneta — Personal Finance Manager</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -124,7 +126,7 @@
         <button class="primary-button" id="openTransaction"><span>＋</span> Add transaction</button>
       </section>
 
-      <!-- Horizontal Wallet Strip -->
+      <!-- Apple-Wallet Physical Card Carousel -->
       <section class="wallet-strip-section" id="wallets" aria-label="Wallets and accounts">
         <div class="wallet-strip-header">
           <span class="side-label">WALLETS &amp; ACCOUNTS</span>
@@ -224,7 +226,7 @@
       <footer class="page-footer"><span>© 2026 Moneta Finance</span><span>Cloud-synced <b>✦</b> Offline-ready</span></footer>
     </main>
 
-    <!-- Mobile Bottom Navigation Bar (< 768px) -->
+    <!-- Floating Frosted Glass Dock (< 768px) -->
     <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
       <button type="button" class="mobile-nav-item active" data-mobile-nav="overview">
         <span class="mobile-nav-icon">▦</span>
@@ -236,7 +238,6 @@
       </button>
       <button type="button" class="mobile-nav-item mobile-nav-add" data-mobile-nav="add" id="mobile-add-btn" aria-label="Add transaction">
         <span class="mobile-nav-plus">＋</span>
-        <span>Add</span>
       </button>
       <button type="button" class="mobile-nav-item" data-mobile-nav="history">
         <span class="mobile-nav-icon">↕</span>
@@ -249,10 +250,14 @@
     </nav>
   </div>
 
-  <!-- Add Transaction Modal -->
+  <!-- Add Transaction Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="modalBackdrop" role="presentation">
-    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <div class="modal-heading"><div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div><button class="icon-button close-button" id="closeModal" aria-label="Close">×</button></div>
+    <section class="modal" id="transaction-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div>
+        <button class="icon-button close-button" id="closeModal" aria-label="Close">×</button>
+      </div>
       <form id="transactionForm">
         <div class="type-toggle three-way" role="group" aria-label="Transaction type">
           <button type="button" class="type-option active" data-type="EXPENSE">↗ Expense</button>
@@ -260,6 +265,28 @@
           <button type="button" class="type-option" data-type="TRANSFER">⇄ Transfer</button>
         </div>
         <input type="hidden" id="transactionType" value="EXPENSE">
+
+        <!-- Apple-Cash Amount Display & Synced Input -->
+        <div class="tx-amount-stage">
+          <div class="tx-amount-display" id="tx-amount-display">₹0</div>
+          <input class="form-input tx-amount-input" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required aria-label="Amount in rupees">
+        </div>
+
+        <!-- Interactive 3x4 Tactile Squircle Keypad -->
+        <div class="tx-keypad" id="tx-keypad" role="group" aria-label="Amount keypad">
+          <button type="button" class="keypad-key" data-key="1">1</button>
+          <button type="button" class="keypad-key" data-key="2">2</button>
+          <button type="button" class="keypad-key" data-key="3">3</button>
+          <button type="button" class="keypad-key" data-key="4">4</button>
+          <button type="button" class="keypad-key" data-key="5">5</button>
+          <button type="button" class="keypad-key" data-key="6">6</button>
+          <button type="button" class="keypad-key" data-key="7">7</button>
+          <button type="button" class="keypad-key" data-key="8">8</button>
+          <button type="button" class="keypad-key" data-key="9">9</button>
+          <button type="button" class="keypad-key" data-key=".">.</button>
+          <button type="button" class="keypad-key" data-key="0">0</button>
+          <button type="button" class="keypad-key keypad-backspace" data-key="backspace" aria-label="Backspace">⌫</button>
+        </div>
 
         <div class="form-row">
           <div>
@@ -274,23 +301,31 @@
 
         <label class="form-label" for="transactionTitle">Description</label>
         <input class="form-input" id="transactionTitle" type="text" placeholder="e.g. Grocery shopping" maxlength="60" required>
+
         <div class="form-row">
-          <div><label class="form-label" for="transactionAmount">Amount (₹)</label><input class="form-input" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
-          <div><label class="form-label" for="transactionDate">Date</label><input class="form-input" id="transactionDate" type="date" required></div>
+          <div>
+            <label class="form-label" for="transactionDate">Date</label>
+            <input class="form-input" id="transactionDate" type="date" required>
+          </div>
+          <div id="tx-category-group">
+            <label class="form-label" for="transactionCategory">Category</label>
+            <select class="form-input" id="transactionCategory" required></select>
+          </div>
         </div>
-        <div id="tx-category-group">
-          <label class="form-label" for="transactionCategory">Category</label>
-          <select class="form-input" id="transactionCategory" required></select>
-        </div>
+
         <p class="form-error hidden" id="formError" role="alert"></p>
-        <div class="modal-actions"><button type="button" class="secondary-button" id="cancelModal">Cancel</button><button type="submit" class="primary-button">Save transaction <span>→</span></button></div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancelModal">Cancel</button>
+          <button type="submit" class="primary-button">Save transaction <span>→</span></button>
+        </div>
       </form>
     </section>
   </div>
 
-  <!-- Manage Wallets Modal -->
+  <!-- Manage Wallets Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="wallet-modal" role="presentation">
     <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-heading">
         <div><p class="eyebrow">ACCOUNTS &amp; SUB-WALLETS</p><h2 id="walletModalTitle">Manage wallets</h2></div>
         <button class="icon-button close-button" id="close-wallet-modal" aria-label="Close">×</button>
@@ -323,14 +358,14 @@
 
         <label class="form-label">Color</label>
         <div class="wallet-color-picker" id="wallet-color-picker" role="group" aria-label="Wallet color">
-          <button type="button" class="wallet-color-swatch active" data-color="#9be4a9" style="--swatch:#9be4a9" aria-label="Mint"></button>
+          <button type="button" class="wallet-color-swatch active" data-color="#34d399" style="--swatch:#34d399" aria-label="Emerald"></button>
           <button type="button" class="wallet-color-swatch" data-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
           <button type="button" class="wallet-color-swatch" data-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
           <button type="button" class="wallet-color-swatch" data-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
           <button type="button" class="wallet-color-swatch" data-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
           <button type="button" class="wallet-color-swatch" data-color="#fb7185" style="--swatch:#fb7185" aria-label="Coral"></button>
         </div>
-        <input type="hidden" id="wallet-color" value="#9be4a9">
+        <input type="hidden" id="wallet-color" value="#34d399">
 
         <div class="form-row">
           <div>
@@ -352,9 +387,10 @@
     </section>
   </div>
 
-  <!-- Edit Profile Modal -->
+  <!-- Edit Profile Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="profile-modal" role="presentation">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="modal-heading">
         <div><p class="eyebrow">ACCOUNT SETTINGS</p><h2 id="profileModalTitle">Edit profile</h2></div>
         <button class="icon-button close-button" id="close-profile-modal" aria-label="Close">×</button>

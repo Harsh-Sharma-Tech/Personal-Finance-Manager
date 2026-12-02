@@ -32,7 +32,7 @@ const INCOME_CATEGORIES = [
   'Other'
 ];
 
-const DONUT_COLORS = ['#79d98e', '#e7a16d', '#8f9fea', '#bd8be5', '#5eead4', '#fbbf24'];
+const DONUT_COLORS = ['#30d158', '#ff9f0a', '#0a84ff', '#bf5af2', '#32ade6', '#ffd60a'];
 
 const state = {
   token: localStorage.getItem(STORAGE_KEYS.token) || null,
@@ -45,7 +45,8 @@ const state = {
   isSyncing: false,
   isOffline: !navigator.onLine,
   theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
-  accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald'
+  accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
+  keypadValue: ''
 };
 
 function readJson(key, fallback) {
@@ -63,6 +64,64 @@ function writeJson(key, value) {
 
 function $(id) {
   return document.getElementById(id);
+}
+
+function triggerHaptic(ms = 8) {
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(ms);
+    } catch {
+      // Ignore on unsupported browsers
+    }
+  }
+}
+
+function animateValue(el, start, end, duration = 320, formatter = formatCurrency) {
+  if (!el) return;
+  if (el._rafId) {
+    cancelAnimationFrame(el._rafId);
+  }
+  const from = Number.isFinite(start) ? start : 0;
+  const to = Number.isFinite(end) ? end : 0;
+  el._lastNumericValue = to;
+
+  if (Math.abs(to - from) < 0.005 || duration <= 0) {
+    el.textContent = formatter(to);
+    return;
+  }
+
+  const startTime = performance.now();
+  function step(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(1, elapsed / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    const current = from + (to - from) * eased;
+    el.textContent = formatter(current);
+    if (progress < 1) {
+      el._rafId = requestAnimationFrame(step);
+    } else {
+      el.textContent = formatter(to);
+      el._rafId = null;
+    }
+  }
+  el._rafId = requestAnimationFrame(step);
+}
+
+function updateSheetBackdropState() {
+  const shell = $('app-shell');
+  if (!shell) return;
+  const anyOpen =
+    !$('modalBackdrop')?.classList.contains('hidden') ||
+    !$('wallet-modal')?.classList.contains('hidden') ||
+    !$('profile-modal')?.classList.contains('hidden');
+  shell.classList.toggle('sheet-open', anyOpen);
+}
+
+function triggerViewFade(el) {
+  if (!el) return;
+  el.classList.remove('view-fade-in');
+  void el.offsetWidth;
+  el.classList.add('view-fade-in');
 }
 
 function generateClientTxnId() {
@@ -138,7 +197,7 @@ function applyThemeAndAccent(themeMode, accentColor) {
 
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute('content', theme === 'light' ? '#f4f7f5' : '#101411');
+    metaTheme.setAttribute('content', theme === 'light' ? '#f2f2f7' : '#000000');
   }
 
   const icon = $('theme-toggle-icon');
@@ -152,6 +211,7 @@ function applyThemeAndAccent(themeMode, accentColor) {
 }
 
 async function persistThemePreference(themeMode, accentColor) {
+  triggerHaptic(8);
   applyThemeAndAccent(themeMode, accentColor);
   if (state.user) {
     state.user.themeMode = state.theme.toUpperCase();
@@ -236,8 +296,13 @@ function clearSession() {
 
 // Auth Views
 function showAuthView(errorMessage = '') {
-  $('auth-view').classList.remove('hidden');
-  $('app-shell').classList.add('hidden');
+  const authView = $('auth-view');
+  const appShell = $('app-shell');
+  appShell.classList.add('hidden');
+  appShell.classList.remove('sheet-open');
+  authView.classList.remove('hidden');
+  triggerViewFade(authView);
+
   const errEl = $('auth-error');
   if (errorMessage) {
     errEl.textContent = errorMessage;
@@ -249,11 +314,14 @@ function showAuthView(errorMessage = '') {
 
 function showAppShell() {
   $('auth-view').classList.add('hidden');
-  $('app-shell').classList.remove('hidden');
+  const appShell = $('app-shell');
+  appShell.classList.remove('hidden');
+  triggerViewFade(appShell);
   renderAll();
 }
 
 function setAuthMode(mode) {
+  triggerHaptic(8);
   state.authMode = mode;
   const isRegister = mode === 'register';
   $('auth-tab-login').classList.toggle('active', !isRegister);
@@ -552,19 +620,30 @@ function renderWalletStrip(accounts) {
   for (const acc of accounts) {
     const isActive = Number(state.selectedAccountId) === acc.id;
     const isLow = acc.lowBalanceThreshold != null && Number(acc.currentBalance) <= Number(acc.lowBalanceThreshold);
-    const color = acc.color || '#9be4a9';
+    const color = acc.color || '#30d158';
+    const cardGradient = `linear-gradient(135deg, ${color}24 0%, rgba(255,255,255,0.03) 50%, rgba(0,0,0,0.08) 100%)`;
 
     html += `
-      <button type="button" class="wallet-card ${isActive ? 'active' : ''}" data-account-id="${acc.id}" style="--wallet-accent:${escapeHtml(color)}">
+      <div class="wallet-card ${isActive ? 'active' : ''}" role="button" tabindex="0" data-account-id="${acc.id}" style="--wallet-accent:${escapeHtml(color)}; background-image:${escapeHtml(cardGradient)}">
         <div class="wallet-card-top">
           <span class="wallet-badge">${escapeHtml(acc.type || 'WALLET')}</span>
-          ${isLow ? '<span class="wallet-low-badge">LOW</span>' : '<span class="wallet-type-tag">ACTIVE</span>'}
+          <div style="display:flex;align-items:center;gap:6px;">
+            ${isLow ? '<span class="wallet-low-badge pulse">LOW</span>' : ''}
+            <button type="button" class="wallet-quick-edit" data-quick-edit-wallet="${acc.id}" title="Edit wallet" aria-label="Edit ${escapeHtml(acc.name)}">✎</button>
+          </div>
         </div>
         <strong class="wallet-name">${escapeHtml(acc.name)}</strong>
         <span class="wallet-balance">${formatCurrency(acc.currentBalance)}</span>
-      </button>
+      </div>
     `;
   }
+
+  html += `
+    <button type="button" class="wallet-card new-wallet-card" id="carousel-new-wallet-btn">
+      <span class="new-wallet-plus">＋</span>
+      <span class="wallet-name">New Card</span>
+    </button>
+  `;
 
   strip.innerHTML = html;
 }
@@ -599,11 +678,16 @@ function renderSummary(accounts, scopedTxns) {
 
   const savingsRate = income > 0 ? Math.max(0, ((income - expenses) / income) * 100) : 0;
 
-  $('totalBalance').textContent = formatCurrency(balance);
+  const balEl = $('totalBalance');
+  const incEl = $('totalIncome');
+  const expEl = $('totalExpenses');
+  const savEl = $('savingsRate');
+
   $('balance-scope-label').textContent = scopeLabel;
-  $('totalIncome').textContent = formatCurrency(income);
-  $('totalExpenses').textContent = formatCurrency(expenses);
-  $('savingsRate').textContent = `${savingsRate.toFixed(1)}%`;
+  animateValue(balEl, balEl?._lastNumericValue ?? 0, balance, 320, formatCurrency);
+  animateValue(incEl, incEl?._lastNumericValue ?? 0, income, 320, formatCurrency);
+  animateValue(expEl, expEl?._lastNumericValue ?? 0, expenses, 320, formatCurrency);
+  animateValue(savEl, savEl?._lastNumericValue ?? 0, savingsRate, 320, (v) => `${v.toFixed(1)}%`);
 }
 
 function renderBarChart(scopedTxns) {
@@ -793,6 +877,49 @@ function renderTransactionsTable(scopedTxns) {
   }).join('');
 }
 
+// Apple-Cash Numeric Keypad Logic
+function formatKeypadDisplay(raw) {
+  if (!raw || raw === '.') return '₹0';
+  const hasDot = raw.includes('.');
+  const [intPart, decPart = ''] = raw.split('.');
+  const formattedInt = new Intl.NumberFormat('en-IN').format(Number(intPart || 0));
+  return hasDot ? `₹${formattedInt}.${decPart}` : `₹${formattedInt}`;
+}
+
+function setKeypadAmount(raw) {
+  state.keypadValue = raw;
+  const display = $('tx-amount-display');
+  const input = $('transactionAmount');
+  if (display) display.textContent = formatKeypadDisplay(raw);
+  if (input) input.value = raw;
+}
+
+function handleKeypadInput(key) {
+  triggerHaptic(8);
+  let next = state.keypadValue || '';
+
+  if (key === 'backspace') {
+    next = next.slice(0, -1);
+  } else if (key === 'clear') {
+    next = '';
+  } else if (key === '.') {
+    if (next.includes('.')) return;
+    next = next === '' ? '0.' : `${next}.`;
+  } else if (/^\d$/.test(key)) {
+    const [, dec = ''] = next.split('.');
+    if (next.includes('.') && dec.length >= 2) return;
+    if (next === '0') {
+      next = key;
+    } else if (next.length < 10) {
+      next = next + key;
+    }
+  } else {
+    return;
+  }
+
+  setKeypadAmount(next);
+}
+
 // Transaction Modal
 function populateCategorySelect(type) {
   const select = $('transactionCategory');
@@ -832,6 +959,7 @@ function populateDestinationAccounts() {
 }
 
 function setTransactionType(type) {
+  triggerHaptic(8);
   $('transactionType').value = type;
   document.querySelectorAll('.type-option').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.type === type);
@@ -859,6 +987,7 @@ function openTransactionModal() {
   $('transactionForm').reset();
   $('formError').classList.add('hidden');
   $('transactionDate').value = new Date().toISOString().slice(0, 10);
+  setKeypadAmount('');
 
   const defaultAccountId =
     (state.selectedAccountId !== 'all' ? state.selectedAccountId : null) ||
@@ -868,14 +997,17 @@ function openTransactionModal() {
   populateTransactionAccounts(defaultAccountId);
   setTransactionType('EXPENSE');
   $('modalBackdrop').classList.remove('hidden');
+  updateSheetBackdropState();
 }
 
 function closeTransactionModal() {
   $('modalBackdrop').classList.add('hidden');
+  updateSheetBackdropState();
 }
 
 async function handleTransactionSubmit(event) {
   event.preventDefault();
+  triggerHaptic(10);
   const errEl = $('formError');
   errEl.classList.add('hidden');
 
@@ -883,12 +1015,12 @@ async function handleTransactionSubmit(event) {
   const accountId = Number($('tx-account').value);
   const toAccountId = type === 'TRANSFER' ? Number($('tx-to-account').value) : null;
   const description = $('transactionTitle').value.trim();
-  const amount = Number($('transactionAmount').value);
+  const amount = Number($('transactionAmount').value || state.keypadValue);
   const date = $('transactionDate').value;
   const category = type === 'TRANSFER' ? 'Transfer' : $('transactionCategory').value;
 
   if (!accountId || !description || !amount || amount <= 0 || !date) {
-    errEl.textContent = 'Please fill in all required fields.';
+    errEl.textContent = 'Please enter an amount, description, and date.';
     errEl.classList.remove('hidden');
     return;
   }
@@ -938,6 +1070,7 @@ async function handleTransactionSubmit(event) {
 }
 
 async function handleDeleteTransaction(id, isPending) {
+  triggerHaptic(8);
   if (isPending) {
     state.pendingTxns = state.pendingTxns.filter((t) => t.clientTxnId !== id);
     writeJson(STORAGE_KEYS.pendingTxns, state.pendingTxns);
@@ -963,14 +1096,19 @@ async function handleDeleteTransaction(id, isPending) {
 }
 
 // Manage Wallets Modal
-function openWalletModal() {
+function openWalletModal(editWalletId = null) {
   resetWalletForm();
   renderWalletModalList();
+  if (editWalletId) {
+    startEditWallet(editWalletId);
+  }
   $('wallet-modal').classList.remove('hidden');
+  updateSheetBackdropState();
 }
 
 function closeWalletModal() {
   $('wallet-modal').classList.add('hidden');
+  updateSheetBackdropState();
 }
 
 function resetWalletForm() {
@@ -982,7 +1120,7 @@ function resetWalletForm() {
   $('wallet-initial-balance').value = '0';
   $('wallet-threshold').value = '';
   $('wallet-form-error').classList.add('hidden');
-  selectWalletColor('#9be4a9');
+  selectWalletColor('#34d399');
 }
 
 function selectWalletColor(color) {
@@ -1003,7 +1141,7 @@ function renderWalletModalList() {
   }
 
   container.innerHTML = accounts.map((acc) => `
-    <div class="wallet-list-item" style="--wallet-accent:${escapeHtml(acc.color || '#9be4a9')}">
+    <div class="wallet-list-item" style="--wallet-accent:${escapeHtml(acc.color || '#30d158')}">
       <div class="wallet-list-info">
         <strong>${escapeHtml(acc.name)}</strong>
         <span>${escapeHtml(acc.type)} · ${formatCurrency(acc.currentBalance)}</span>
@@ -1027,11 +1165,12 @@ function startEditWallet(id) {
   $('wallet-type').value = acc.type || 'WALLET';
   $('wallet-initial-balance').value = acc.initialBalance ?? 0;
   $('wallet-threshold').value = acc.lowBalanceThreshold ?? '';
-  selectWalletColor(acc.color || '#9be4a9');
+  selectWalletColor(acc.color || '#34d399');
 }
 
 async function handleWalletSubmit(event) {
   event.preventDefault();
+  triggerHaptic(10);
   const errEl = $('wallet-form-error');
   errEl.classList.add('hidden');
 
@@ -1044,7 +1183,7 @@ async function handleWalletSubmit(event) {
   const editId = $('wallet-id').value;
   const name = $('wallet-name').value.trim();
   const type = $('wallet-type').value;
-  const color = $('wallet-color').value || '#9be4a9';
+  const color = $('wallet-color').value || '#34d399';
   const initialBalance = Number($('wallet-initial-balance').value || 0);
   const thresholdRaw = $('wallet-threshold').value;
   const lowBalanceThreshold = thresholdRaw !== '' ? Number(thresholdRaw) : null;
@@ -1089,6 +1228,7 @@ async function handleWalletSubmit(event) {
 }
 
 async function handleDeleteWallet(id) {
+  triggerHaptic(10);
   const errEl = $('wallet-form-error');
   errEl.classList.add('hidden');
 
@@ -1117,14 +1257,17 @@ function openProfileModal() {
   $('profile-name').value = state.user?.fullName || '';
   $('profile-form-error').classList.add('hidden');
   $('profile-modal').classList.remove('hidden');
+  updateSheetBackdropState();
 }
 
 function closeProfileModal() {
   $('profile-modal').classList.add('hidden');
+  updateSheetBackdropState();
 }
 
 async function handleProfileSubmit(event) {
   event.preventDefault();
+  triggerHaptic(8);
   const errEl = $('profile-form-error');
   errEl.classList.add('hidden');
 
@@ -1192,6 +1335,7 @@ function bindEvents() {
   $('profile-form').addEventListener('submit', handleProfileSubmit);
 
   $('logout-btn').addEventListener('click', () => {
+    triggerHaptic(10);
     toggleSidebar(false);
     clearSession();
     showAuthView();
@@ -1199,10 +1343,14 @@ function bindEvents() {
 
   $('menuToggle').addEventListener('click', () => toggleSidebar());
   $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
-  $('refresh-sync-btn').addEventListener('click', () => syncAndRefresh());
+  $('refresh-sync-btn').addEventListener('click', () => {
+    triggerHaptic(8);
+    syncAndRefresh();
+  });
 
   document.querySelectorAll('.nav-link').forEach((link) => {
     link.addEventListener('click', () => {
+      triggerHaptic(8);
       document.querySelectorAll('.nav-link').forEach((l) => l.classList.remove('active'));
       link.classList.add('active');
       $('pageTitle').textContent = link.textContent.trim();
@@ -1211,14 +1359,30 @@ function bindEvents() {
   });
 
   $('wallet-strip').addEventListener('click', (e) => {
+    const quickEditBtn = e.target.closest('[data-quick-edit-wallet]');
+    if (quickEditBtn) {
+      e.stopPropagation();
+      triggerHaptic(8);
+      openWalletModal(quickEditBtn.dataset.quickEditWallet);
+      return;
+    }
+
+    const newCardBtn = e.target.closest('#carousel-new-wallet-btn');
+    if (newCardBtn) {
+      triggerHaptic(8);
+      openWalletModal();
+      return;
+    }
+
     const card = e.target.closest('.wallet-card');
-    if (!card) return;
+    if (!card || !card.dataset.accountId) return;
+    triggerHaptic(8);
     const rawId = card.dataset.accountId;
     state.selectedAccountId = rawId === 'all' ? 'all' : Number(rawId);
     renderAll();
   });
 
-  $('manage-wallets-btn').addEventListener('click', openWalletModal);
+  $('manage-wallets-btn').addEventListener('click', () => openWalletModal());
   $('close-wallet-modal').addEventListener('click', closeWalletModal);
   $('cancel-wallet-modal').addEventListener('click', closeWalletModal);
   $('wallet-reset-btn').addEventListener('click', resetWalletForm);
@@ -1226,12 +1390,16 @@ function bindEvents() {
 
   $('wallet-color-picker').addEventListener('click', (e) => {
     const btn = e.target.closest('.wallet-color-swatch');
-    if (btn) selectWalletColor(btn.dataset.color);
+    if (btn) {
+      triggerHaptic(8);
+      selectWalletColor(btn.dataset.color);
+    }
   });
 
   $('wallet-list').addEventListener('click', (e) => {
     const editBtn = e.target.closest('[data-edit-wallet]');
     if (editBtn) {
+      triggerHaptic(8);
       startEditWallet(editBtn.dataset.editWallet);
       return;
     }
@@ -1241,11 +1409,49 @@ function bindEvents() {
     }
   });
 
-  $('openTransaction').addEventListener('click', openTransactionModal);
+  $('openTransaction').addEventListener('click', () => {
+    triggerHaptic(8);
+    openTransactionModal();
+  });
   $('closeModal').addEventListener('click', closeTransactionModal);
   $('cancelModal').addEventListener('click', closeTransactionModal);
   $('transactionForm').addEventListener('submit', handleTransactionSubmit);
   $('tx-account').addEventListener('change', populateDestinationAccounts);
+
+  // Keypad clicks & direct input sync
+  $('tx-keypad')?.addEventListener('click', (e) => {
+    const keyBtn = e.target.closest('.keypad-key');
+    if (!keyBtn) return;
+    handleKeypadInput(keyBtn.dataset.key);
+  });
+
+  $('transactionAmount')?.addEventListener('input', (e) => {
+    const val = e.target.value;
+    if (/^\d*(\.\d{0,2})?$/.test(val)) {
+      state.keypadValue = val;
+      const display = $('tx-amount-display');
+      if (display) display.textContent = formatKeypadDisplay(val);
+    }
+  });
+
+  // Physical desktop keyboard support when transaction modal is open
+  document.addEventListener('keydown', (e) => {
+    if ($('modalBackdrop')?.classList.contains('hidden')) return;
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
+      if (document.activeElement?.id !== 'transactionAmount') return;
+    }
+    if (/^\d$/.test(e.key) || e.key === '.') {
+      e.preventDefault();
+      handleKeypadInput(e.key);
+    } else if (e.key === 'Backspace') {
+      e.preventDefault();
+      handleKeypadInput('backspace');
+    } else if (e.key === 'Delete') {
+      e.preventDefault();
+      handleKeypadInput('clear');
+    }
+  });
 
   document.querySelectorAll('.type-option').forEach((btn) => {
     btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
@@ -1264,6 +1470,7 @@ function bindEvents() {
   $('mobile-bottom-nav').addEventListener('click', (e) => {
     const item = e.target.closest('.mobile-nav-item');
     if (!item) return;
+    triggerHaptic(8);
     const action = item.dataset.mobileNav;
 
     if (action === 'add') {
