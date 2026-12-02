@@ -14,3 +14,10 @@ Thumbs.db
 *.log
 
 backend/target/
+
+# Capacitor / Android build artifacts
+frontend/node_modules/
+frontend/www/
+frontend/android/.gradle/
+frontend/android/app/build/
+

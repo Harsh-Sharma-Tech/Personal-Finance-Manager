@@ -1,0 +1,13 @@
+{
+  "name": "moneta-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "sync:web": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('www',{recursive:true});for(const f of ['index.html','styles.css','app.js']){if(fs.existsSync(f))fs.copyFileSync(f,p.join('www',f));}\""
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.0.0",
+    "@capacitor/cli": "^9.0.0",
+    "@capacitor/core": "^9.0.0"
+  }
+}

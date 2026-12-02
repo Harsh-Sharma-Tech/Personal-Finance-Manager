@@ -1,0 +1,8 @@
+{
+  "appId": "com.moneta.financemanager",
+  "appName": "Moneta",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
