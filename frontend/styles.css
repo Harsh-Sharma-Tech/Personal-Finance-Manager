@@ -2955,6 +2955,112 @@ tbody tr:last-child td {
   color: var(--accent-contrast);
 }
 
+/* Overview Friends & IOUs Block */
+.overview-iou-panel {
+  margin-top: 16px;
+  padding: 20px 22px;
+}
+
+.overview-iou-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.compact-btn {
+  padding: 7px 12px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.overview-iou-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin: 14px 0 12px;
+}
+
+.overview-iou-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--panel2);
+}
+
+.overview-iou-stat span {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.overview-iou-stat strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-iou-stat.receive strong {
+  color: #30d158;
+}
+
+.overview-iou-stat.pay strong {
+  color: var(--red);
+}
+
+.overview-iou-friends {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.overview-iou-friend-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--panel2);
+  border: 0.5px solid var(--border);
+}
+
+.overview-iou-friend-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.overview-iou-friend-left strong {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Due Date Custom Trigger & Clear */
+.due-date-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.due-date-clear {
+  width: 34px;
+  height: 38px;
+  border-radius: 11px;
+  flex-shrink: 0;
+}
+
+.due-date-none-btn {
+  width: 100%;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
 /* Add IOU Modal Type Tints */
 .debt-type-option {
   border: 0;
@@ -2964,6 +3070,16 @@ tbody tr:last-child td {
   border-radius: 10px;
   font: 600 12px var(--font);
   cursor: pointer;
+}
+
+[data-debt-mode="LENT"] {
+  --tx-mode-color: #30d158;
+  --tx-mode-contrast: #03210b;
+}
+
+[data-debt-mode="BORROWED"] {
+  --tx-mode-color: #ff453a;
+  --tx-mode-contrast: #ffffff;
 }
 
 [data-debt-mode="LENT"] .debt-type-option.active {
@@ -2979,6 +3095,11 @@ tbody tr:last-child td {
 [data-debt-mode="BORROWED"] .debt-submit-btn {
   background: #ff453a;
   color: #ffffff;
+}
+
+.debts-view {
+  width: 100%;
+  padding-bottom: 24px;
 }
 
 /* Responsive Breakpoints */
@@ -3063,7 +3184,9 @@ tbody tr:last-child td {
     margin-top: 14px;
   }
   .content-grid,
-  .debts-summary-grid {
+  .debts-summary-grid,
+  .overview-iou-stats,
+  .overview-iou-friends {
     grid-template-columns: 1fr;
   }
   .debt-entry-row {

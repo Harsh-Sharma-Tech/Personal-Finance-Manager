@@ -233,6 +233,30 @@
         </article>
       </section>
 
+      <section class="panel overview-iou-panel" id="overview-iou-panel" aria-label="Friends and IOUs summary">
+        <div class="panel-heading">
+          <div>
+            <h2>Friends &amp; IOUs</h2>
+            <p class="muted">Lent &amp; borrowed balances</p>
+          </div>
+          <div class="overview-iou-actions">
+            <button type="button" class="secondary-button compact-btn" id="overview-add-iou-btn">＋ Add IOU</button>
+            <button type="button" class="text-button" id="overview-view-all-ious">View all <span>→</span></button>
+          </div>
+        </div>
+        <div class="overview-iou-stats">
+          <div class="overview-iou-stat receive">
+            <span>To Receive (Lent)</span>
+            <strong id="ov-iou-receive">₹0.00</strong>
+          </div>
+          <div class="overview-iou-stat pay">
+            <span>To Pay (Borrowed)</span>
+            <strong id="ov-iou-pay">₹0.00</strong>
+          </div>
+        </div>
+        <div class="overview-iou-friends" id="overview-iou-friends"></div>
+      </section>
+
       <section class="panel transactions-panel" id="transactions">
         <div class="panel-heading transaction-heading">
           <div><h2>Transactions</h2><p class="muted">Recent activity</p></div>
@@ -560,16 +584,33 @@
         </div>
         <input type="hidden" id="debt-type" value="LENT">
 
-        <div class="form-row">
-          <div>
-            <label class="form-label" for="debt-person">Friend Name</label>
-            <input class="form-input" id="debt-person" type="text" list="debt-friends-datalist" placeholder="e.g. Rahul" maxlength="100" required>
-            <datalist id="debt-friends-datalist"></datalist>
-          </div>
-          <div>
-            <label class="form-label" for="debt-amount">Amount (₹)</label>
-            <input class="form-input" id="debt-amount" type="number" min="0.01" step="0.01" placeholder="0.00" required>
-          </div>
+        <!-- Unified Hero Amount & Keypad -->
+        <div class="tx-amount-stage">
+          <button type="button" class="tx-amount-display" id="debt-amount-display" aria-label="Tap to toggle amount keypad">₹0</button>
+          <span class="tx-amount-hint" id="debt-amount-hint">Tap amount to open keypad</span>
+          <input class="form-input tx-amount-input hidden" id="debt-amount" type="number" min="0.01" step="0.01" placeholder="0.00" aria-label="IOU amount in rupees">
+        </div>
+
+        <div class="tx-keypad hidden" id="debt-keypad" role="group" aria-label="IOU amount keypad">
+          <button type="button" class="keypad-key" data-debt-key="1">1</button>
+          <button type="button" class="keypad-key" data-debt-key="2">2</button>
+          <button type="button" class="keypad-key" data-debt-key="3">3</button>
+          <button type="button" class="keypad-key" data-debt-key="4">4</button>
+          <button type="button" class="keypad-key" data-debt-key="5">5</button>
+          <button type="button" class="keypad-key" data-debt-key="6">6</button>
+          <button type="button" class="keypad-key" data-debt-key="7">7</button>
+          <button type="button" class="keypad-key" data-debt-key="8">8</button>
+          <button type="button" class="keypad-key" data-debt-key="9">9</button>
+          <button type="button" class="keypad-key" data-debt-key=".">.</button>
+          <button type="button" class="keypad-key" data-debt-key="0">0</button>
+          <button type="button" class="keypad-key keypad-backspace" data-debt-key="backspace" aria-label="Backspace">⌫</button>
+          <button type="button" class="keypad-key keypad-done" data-debt-key="done">Done</button>
+        </div>
+
+        <div>
+          <label class="form-label" for="debt-person">Friend Name</label>
+          <input class="form-input" id="debt-person" type="text" list="debt-friends-datalist" placeholder="e.g. Rahul" maxlength="100" required>
+          <datalist id="debt-friends-datalist"></datalist>
         </div>
 
         <div class="tx-wallet-picker-group">
@@ -583,9 +624,25 @@
             <label class="form-label" for="debt-note">Note <span class="muted">(optional)</span></label>
             <input class="form-input" id="debt-note" type="text" placeholder="e.g. Dinner split" maxlength="255">
           </div>
-          <div>
-            <label class="form-label" for="debt-due-date">Due Date <span class="muted">(optional)</span></label>
-            <input class="form-input" id="debt-due-date" type="date">
+          <div class="date-picker-wrap" id="debt-date-picker-wrap">
+            <label class="form-label">Due Date <span class="muted">(optional)</span></label>
+            <input type="hidden" id="debt-due-date" value="">
+            <div class="due-date-row">
+              <button type="button" class="date-chip date-chip-custom" id="debt-due-date-btn" aria-expanded="false" aria-controls="debt-calendar-popover">No due date</button>
+              <button type="button" class="icon-button due-date-clear hidden" id="debt-due-date-clear" title="Clear due date" aria-label="Clear due date">×</button>
+            </div>
+            <div class="calendar-popover hidden" id="debt-calendar-popover" role="dialog" aria-label="Select due date">
+              <div class="calendar-header">
+                <button type="button" class="calendar-nav-btn" id="debt-cal-prev" aria-label="Previous month">‹</button>
+                <strong class="calendar-month-label" id="debt-cal-month-label">December 2026</strong>
+                <button type="button" class="calendar-nav-btn" id="debt-cal-next" aria-label="Next month">›</button>
+              </div>
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+              </div>
+              <div class="calendar-days" id="debt-cal-days"></div>
+              <button type="button" class="secondary-button due-date-none-btn" id="debt-cal-clear">No due date</button>
+            </div>
           </div>
         </div>
 

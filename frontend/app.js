@@ -115,8 +115,11 @@ const state = {
   customCategories: readArrayJson(STORAGE_KEYS.customCategories),
   sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
   keypadValue: '',
+  debtKeypadValue: '',
   calendarYear: new Date().getFullYear(),
   calendarMonth: new Date().getMonth(),
+  debtCalYear: new Date().getFullYear(),
+  debtCalMonth: new Date().getMonth(),
   lastFocusedEl: null
 };
 
@@ -2268,6 +2271,49 @@ function renderDebtsSummaryAndView() {
         : 'All settled up';
   }
 
+  // Update Overview Dashboard IOU Block
+  const ovRec = $('ov-iou-receive');
+  const ovPay = $('ov-iou-pay');
+  const ovFriends = $('overview-iou-friends');
+  if (ovRec) ovRec.textContent = formatCurrency(totalReceive);
+  if (ovPay) ovPay.textContent = formatCurrency(totalPay);
+  if (ovFriends) {
+    const activeByFriend = new Map();
+    for (const d of state.debts) {
+      if (d.settled) continue;
+      const rawName = (d.personName || 'Friend').trim();
+      const key = rawName.toLowerCase();
+      if (!activeByFriend.has(key)) {
+        activeByFriend.set(key, { name: rawName, net: 0 });
+      }
+      const entry = activeByFriend.get(key);
+      const amt = Number(d.amount) || 0;
+      entry.net += d.type === 'LENT' ? amt : -amt;
+    }
+    const topFriends = Array.from(activeByFriend.values())
+      .filter((f) => Math.abs(f.net) >= 0.01)
+      .sort((a, b) => Math.abs(b.net) - Math.abs(a.net))
+      .slice(0, 3);
+
+    if (topFriends.length === 0) {
+      ovFriends.innerHTML = '<span class="muted" style="font-size:12px;grid-column:1/-1;">No active IOUs. Tap "+ Add IOU" to track shared expenses.</span>';
+    } else {
+      ovFriends.innerHTML = topFriends.map((f) => {
+        const cls = f.net > 0 ? 'receive' : 'pay';
+        const label = f.net > 0 ? `+${formatCurrency(f.net)}` : `-${formatCurrency(Math.abs(f.net))}`;
+        return `
+          <div class="overview-iou-friend-card">
+            <div class="overview-iou-friend-left">
+              <span class="friend-avatar">${escapeHtml(getInitials(f.name))}</span>
+              <strong>${escapeHtml(f.name)}</strong>
+            </div>
+            <span class="friend-net-badge ${cls}">${label}</span>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
   const container = $('debts-grouped-list');
   if (!container) return;
 
@@ -2387,6 +2433,133 @@ function renderOptionalWalletStrip(stripEl, inputEl, selectedId) {
   stripEl.innerHTML = html;
 }
 
+function setDebtKeypadAmount(raw) {
+  state.debtKeypadValue = raw;
+  const display = $('debt-amount-display');
+  const input = $('debt-amount');
+  if (display) display.textContent = formatKeypadDisplay(raw);
+  if (input) input.value = raw;
+}
+
+function toggleDebtKeypad(forceOpen) {
+  const keypad = $('debt-keypad');
+  const hint = $('debt-amount-hint');
+  if (!keypad) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : keypad.classList.contains('hidden');
+  keypad.classList.toggle('hidden', !shouldOpen);
+  if (hint) hint.classList.toggle('hidden', shouldOpen);
+}
+
+function handleDebtKeypadInput(key) {
+  triggerHaptic(8);
+  if (key === 'done') {
+    toggleDebtKeypad(false);
+    return;
+  }
+  let next = state.debtKeypadValue || '';
+  if (key === 'backspace') {
+    next = next.slice(0, -1);
+  } else if (key === 'clear') {
+    next = '';
+  } else if (key === '.') {
+    if (next.includes('.')) return;
+    next = next === '' ? '0.' : `${next}.`;
+  } else if (/^\d$/.test(key)) {
+    const [, dec = ''] = next.split('.');
+    if (next.includes('.') && dec.length >= 2) return;
+    if (next === '0') next = key;
+    else if (next.length < 10) next = next + key;
+  } else {
+    return;
+  }
+  setDebtKeypadAmount(next);
+}
+
+function setDebtDueDate(isoDate) {
+  const clean = isoDate || '';
+  const input = $('debt-due-date');
+  const btn = $('debt-due-date-btn');
+  const clearBtn = $('debt-due-date-clear');
+  if (input) input.value = clean;
+  if (btn) {
+    btn.textContent = clean ? formatChipDate(clean) : 'No due date';
+    btn.classList.toggle('active', Boolean(clean));
+  }
+  if (clearBtn) clearBtn.classList.toggle('hidden', !clean);
+
+  if (clean) {
+    const parsed = new Date(`${clean}T00:00:00`);
+    if (!Number.isNaN(parsed.getTime())) {
+      state.debtCalYear = parsed.getFullYear();
+      state.debtCalMonth = parsed.getMonth();
+    }
+  }
+  if (!$('debt-calendar-popover')?.classList.contains('hidden')) {
+    renderDebtCalendarPopover();
+  }
+}
+
+function renderDebtCalendarPopover() {
+  const daysEl = $('debt-cal-days');
+  const labelEl = $('debt-cal-month-label');
+  if (!daysEl || !labelEl) return;
+
+  const year = state.debtCalYear;
+  const month = state.debtCalMonth;
+  const monthDate = new Date(year, month, 1);
+  labelEl.textContent = monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  const firstWeekday = monthDate.getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+  const selectedIso = $('debt-due-date')?.value || '';
+  const todayIso = getLocalIsoDate(0);
+
+  const cells = [];
+  for (let i = firstWeekday - 1; i >= 0; i--) {
+    const dayNum = prevMonthDays - i;
+    const d = new Date(year, month - 1, dayNum);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cells.push({ day: dayNum, iso, outside: true });
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({ day, iso, outside: false });
+  }
+  const trailing = (7 - (cells.length % 7)) % 7;
+  for (let day = 1; day <= trailing; day++) {
+    const d = new Date(year, month + 1, day);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cells.push({ day, iso, outside: true });
+  }
+
+  daysEl.innerHTML = cells.map((cell) => {
+    const classes = ['calendar-day'];
+    if (cell.outside) classes.push('is-outside');
+    if (cell.iso === todayIso) classes.push('is-today');
+    if (cell.iso === selectedIso) classes.push('is-selected');
+    return `<button type="button" class="${classes.join(' ')}" data-debt-cal-date="${cell.iso}" aria-label="${formatChipDate(cell.iso)}">${cell.day}</button>`;
+  }).join('');
+}
+
+function toggleDebtCalendarPopover(forceOpen) {
+  const popover = $('debt-calendar-popover');
+  const btn = $('debt-due-date-btn');
+  if (!popover || !btn) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
+  popover.classList.toggle('hidden', !shouldOpen);
+  btn.setAttribute('aria-expanded', String(shouldOpen));
+  if (shouldOpen) renderDebtCalendarPopover();
+}
+
+function shiftDebtCalendarMonth(delta) {
+  triggerHaptic(8);
+  const next = new Date(state.debtCalYear, state.debtCalMonth + delta, 1);
+  state.debtCalYear = next.getFullYear();
+  state.debtCalMonth = next.getMonth();
+  renderDebtCalendarPopover();
+}
+
 function setDebtType(type) {
   triggerHaptic(8);
   $('debt-type').value = type;
@@ -2400,12 +2573,17 @@ function setDebtType(type) {
 function openDebtModal() {
   $('debt-form')?.reset();
   $('debt-form-error').classList.add('hidden');
+  setDebtKeypadAmount('');
+  toggleDebtKeypad(false);
+  setDebtDueDate('');
+  toggleDebtCalendarPopover(false);
   setDebtType('LENT');
   renderOptionalWalletStrip($('debt-account-strip'), $('debt-account'), '');
-  openModalElement('debt-modal', 'debt-person');
+  openModalElement('debt-modal', 'debt-amount-display');
 }
 
 function closeDebtModal() {
+  toggleDebtCalendarPopover(false);
   closeModalElement('debt-modal');
 }
 
@@ -2424,14 +2602,20 @@ async function handleDebtSubmit(event) {
 
   const personName = $('debt-person').value.trim();
   const type = $('debt-type').value;
-  const amount = Number($('debt-amount').value);
+  const amount = Number($('debt-amount').value || state.debtKeypadValue);
   const accountRaw = $('debt-account').value;
   const accountId = accountRaw ? Number(accountRaw) : null;
   const note = $('debt-note').value.trim() || null;
   const dueDate = $('debt-due-date').value || null;
 
-  if (!personName || !Number.isFinite(amount) || amount <= 0) {
-    errEl.textContent = 'Friend name and an amount greater than 0 are required.';
+  if (!Number.isFinite(amount) || amount <= 0) {
+    errEl.textContent = 'Please tap the amount to enter a value greater than 0.';
+    errEl.classList.remove('hidden');
+    toggleDebtKeypad(true);
+    return;
+  }
+  if (!personName) {
+    errEl.textContent = 'Friend name is required.';
     errEl.classList.remove('hidden');
     return;
   }
@@ -2736,6 +2920,10 @@ function bindEvents() {
     if (calPopover && !calPopover.classList.contains('hidden') && !e.target.closest('#tx-date-picker-wrap')) {
       toggleCalendarPopover(false);
     }
+    const debtCalPopover = $('debt-calendar-popover');
+    if (debtCalPopover && !debtCalPopover.classList.contains('hidden') && !e.target.closest('#debt-date-picker-wrap')) {
+      toggleDebtCalendarPopover(false);
+    }
   });
   $('category-list').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-category]');
@@ -2763,6 +2951,45 @@ function bindEvents() {
   $('open-debt-modal')?.addEventListener('click', () => {
     triggerHaptic(8);
     openDebtModal();
+  });
+  $('overview-add-iou-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    openDebtModal();
+  });
+  $('overview-view-all-ious')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setActiveView('debts');
+  });
+  $('debt-amount-display')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    toggleDebtKeypad();
+  });
+  $('debt-keypad')?.addEventListener('click', (e) => {
+    const keyBtn = e.target.closest('.keypad-key[data-debt-key]');
+    if (keyBtn) handleDebtKeypadInput(keyBtn.dataset.debtKey);
+  });
+  $('debt-due-date-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    toggleDebtCalendarPopover();
+  });
+  $('debt-due-date-clear')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setDebtDueDate('');
+    toggleDebtCalendarPopover(false);
+  });
+  $('debt-cal-clear')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setDebtDueDate('');
+    toggleDebtCalendarPopover(false);
+  });
+  $('debt-cal-prev')?.addEventListener('click', () => shiftDebtCalendarMonth(-1));
+  $('debt-cal-next')?.addEventListener('click', () => shiftDebtCalendarMonth(1));
+  $('debt-cal-days')?.addEventListener('click', (e) => {
+    const dayBtn = e.target.closest('.calendar-day[data-debt-cal-date]');
+    if (!dayBtn) return;
+    triggerHaptic(8);
+    setDebtDueDate(dayBtn.dataset.debtCalDate);
+    toggleDebtCalendarPopover(false);
   });
   $('close-debt-modal')?.addEventListener('click', closeDebtModal);
   $('cancel-debt-modal')?.addEventListener('click', closeDebtModal);
@@ -3130,6 +3357,13 @@ function bindEvents() {
         closeColorPopover();
         return;
       }
+      const debtCalPopover = $('debt-calendar-popover');
+      if (debtCalPopover && !debtCalPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleDebtCalendarPopover(false);
+        $('debt-due-date-btn')?.focus();
+        return;
+      }
       const calPopover = $('tx-calendar-popover');
       if (calPopover && !calPopover.classList.contains('hidden')) {
         e.preventDefault();
@@ -3154,20 +3388,23 @@ function bindEvents() {
       return;
     }
 
-    if ($('modalBackdrop')?.classList.contains('hidden')) return;
+    const isTxOpen = !$('modalBackdrop')?.classList.contains('hidden');
+    const isDebtOpen = !$('debt-modal')?.classList.contains('hidden');
+    if (!isTxOpen && !isDebtOpen) return;
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
-      if (document.activeElement?.id !== 'transactionAmount') return;
+      if (document.activeElement?.id !== 'transactionAmount' && document.activeElement?.id !== 'debt-amount') return;
     }
+    const handler = isDebtOpen ? handleDebtKeypadInput : handleKeypadInput;
     if (/^\d$/.test(e.key) || e.key === '.') {
       e.preventDefault();
-      handleKeypadInput(e.key);
+      handler(e.key);
     } else if (e.key === 'Backspace') {
       e.preventDefault();
-      handleKeypadInput('backspace');
+      handler('backspace');
     } else if (e.key === 'Delete') {
       e.preventDefault();
-      handleKeypadInput('clear');
+      handler('clear');
     }
   });
 
