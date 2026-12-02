@@ -2344,6 +2344,7 @@ function setActiveView(view) {
 
   $('nav-overview-link')?.classList.toggle('active', !isDebts);
   $('nav-debts-btn')?.classList.toggle('active', isDebts);
+  $('navbar-home-btn')?.classList.toggle('active', !isDebts);
   const pageTitle = $('pageTitle');
   if (pageTitle) pageTitle.textContent = isDebts ? 'Friends & IOUs' : 'Overview';
 
@@ -2964,6 +2965,12 @@ function bindEvents() {
   $('sidebar-toggle').addEventListener('click', () => {
     triggerHaptic(8);
     toggleSidebar();
+  });
+  $('navbar-home-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setActiveView('overview');
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
   $('refresh-sync-btn').addEventListener('click', () => {

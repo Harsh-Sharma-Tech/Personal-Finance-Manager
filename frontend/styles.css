@@ -686,7 +686,31 @@ button[aria-busy="true"] {
   background: var(--panel2);
   display: grid;
   place-items: center;
-  margin-right: 10px;
+  margin-right: 8px;
+}
+
+.navbar-home-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0.5px solid var(--border);
+  background: var(--panel2);
+  display: grid;
+  place-items: center;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.navbar-home-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.navbar-home-btn.active {
+  background: var(--accent-soft);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--accent);
 }
 
 .sidebar-toggle-btn:hover {
