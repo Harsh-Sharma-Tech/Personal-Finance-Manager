@@ -1,386 +1,1316 @@
-/*
- * Moneta frontend
- * ----------------
- * Current data source: browser localStorage (sample data on first launch).
- * Future integration: replace FinanceApi methods with fetch() calls to the
- * Java/Spring Boot REST API. Keep the UI event handlers independent of storage.
- */
+const API_BASE = 'https://moneta-backend-ckiu.onrender.com';
 
-const STORAGE_KEY = "moneta.transactions.v1";
-// Set USE_REMOTE_API = true and replace API_BASE_URL with your Render URL once deployed.
-const USE_REMOTE_API = true;
-const API_BASE_URL = "https://moneta-backend-ckiu.onrender.com/api";
-
-const CATEGORY_META = {
-  Food: { color: "#79d98e", icon: "☕" },
-  Shopping: { color: "#e7a16d", icon: "◇" },
-  Transport: { color: "#8f9fea", icon: "↗" },
-  Education: { color: "#bd8be5", icon: "▤" },
-  Salary: { color: "#79d98e", icon: "↙" },
-  Freelancing: { color: "#79d98e", icon: "⌘" },
-  Other: { color: "#a5b1a8", icon: "＋" }
+const STORAGE_KEYS = {
+  token: 'moneta_token',
+  user: 'moneta_user',
+  accounts: 'moneta_accounts',
+  transactions: 'moneta_transactions',
+  pendingTxns: 'moneta_pending_txns',
+  theme: 'moneta_theme',
+  accent: 'moneta_accent'
 };
 
-const sampleTransactions = [
-  { id: "seed-1", description: "Freelancing", amount: 15000, type: "INCOME", category: "Freelancing", date: "2026-09-13" },
-  { id: "seed-2", description: "Food", amount: 500, type: "EXPENSE", category: "Food", date: "2026-09-14" },
-  { id: "seed-3", description: "Shopping", amount: 2000, type: "EXPENSE", category: "Shopping", date: "2026-09-15" },
-  { id: "seed-4", description: "Scholarship", amount: 5000, type: "INCOME", category: "Education", date: "2026-09-16" },
-  { id: "seed-5", description: "Transport", amount: 300, type: "EXPENSE", category: "Transport", date: "2026-09-17" }
+const EXPENSE_CATEGORIES = [
+  'Food & Dining',
+  'Groceries',
+  'Transport',
+  'Shopping',
+  'Bills & Utilities',
+  'Entertainment',
+  'Health',
+  'Education',
+  'Travel',
+  'Other'
 ];
 
-// API adapter: localStorage when USE_REMOTE_API is false; Spring Boot REST API when true.
-const FinanceApi = {
-  _items: null,
+const INCOME_CATEGORIES = [
+  'Salary',
+  'Freelance',
+  'Investment',
+  'Gift',
+  'Refund',
+  'Other'
+];
 
-  async getTransactions() {
-    if (USE_REMOTE_API) {
-      const response = await fetch(`${API_BASE_URL}/transactions`);
-      if (!response.ok) throw new Error("Could not load transactions");
-      return response.json();
-    }
-    if (this._items !== null) {
-      return [...this._items];
-    }
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === null) {
-      this._items = [...sampleTransactions];
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
-      return [...this._items];
-    }
-    try {
-      const parsed = JSON.parse(saved);
-      this._items = Array.isArray(parsed) ? parsed : [...sampleTransactions];
-    } catch {
-      this._items = [...sampleTransactions];
-    }
-    return [...this._items];
-  },
+const DONUT_COLORS = ['#79d98e', '#e7a16d', '#8f9fea', '#bd8be5', '#5eead4', '#fbbf24'];
 
-  async createTransaction(transaction) {
-    if (USE_REMOTE_API) {
-      const response = await fetch(`${API_BASE_URL}/transactions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(transaction)
-      });
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({}));
-        throw new Error(err.error || "Could not save transaction");
-      }
-      return response.json();
-    }
-    if (this._items === null) {
-      await this.getTransactions();
-    }
-    const created = { ...transaction, id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) };
-    this._items.unshift(created);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
-    return created;
-  },
-
-  async deleteTransaction(id) {
-    if (USE_REMOTE_API) {
-      const response = await fetch(`${API_BASE_URL}/transactions/${encodeURIComponent(id)}`, {
-        method: "DELETE"
-      });
-      if (!response.ok) throw new Error("Could not delete transaction");
-      return;
-    }
-    if (this._items === null) {
-      await this.getTransactions();
-    }
-    this._items = this._items.filter((item) => String(item.id) !== String(id));
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
-  }
+const state = {
+  token: localStorage.getItem(STORAGE_KEYS.token) || null,
+  user: readJson(STORAGE_KEYS.user, null),
+  accounts: readJson(STORAGE_KEYS.accounts, []),
+  transactions: readJson(STORAGE_KEYS.transactions, []),
+  pendingTxns: readJson(STORAGE_KEYS.pendingTxns, []),
+  selectedAccountId: 'all',
+  authMode: 'login',
+  isSyncing: false,
+  isOffline: !navigator.onLine,
+  theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
+  accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald'
 };
 
-let transactions = [];
-let selectedType = "EXPENSE";
-
-const $ = (selector) => document.querySelector(selector);
-const currency = (value) => new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2
-}).format(value);
-const shortCurrency = (value) => {
-  if (value >= 100000) return `₹${(value / 100000).toFixed(1)}L`;
-  if (value >= 1000) return `₹${(value / 1000).toFixed(1)}k`;
-  return `₹${Math.round(value)}`;
-};
-const formatDate = (dateString) => new Intl.DateTimeFormat("en-IN", {
-  day: "2-digit", month: "short", year: "numeric"
-}).format(new Date(`${dateString}T00:00:00`));
-
-function getActiveTransactions() {
-  if ($("#periodSelect").value === "month") {
-    const currentMonth = new Date().toISOString().slice(0, 7);
-    return transactions.filter((t) => t.date.startsWith(currentMonth));
+function readJson(key, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch {
+    return fallback;
   }
-  return transactions;
 }
 
-function getTotals(items = getActiveTransactions()) {
-  return items.reduce((totals, item) => {
-    if (item.type === "INCOME") totals.income += Number(item.amount);
-    if (item.type === "EXPENSE") totals.expenses += Number(item.amount);
-    return totals;
-  }, { income: 0, expenses: 0 });
+function writeJson(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
 }
 
-function renderSummary() {
-  const { income, expenses } = getTotals();
-  const balance = income - expenses;
-  const savings = income > 0 ? (balance / income) * 100 : 0;
-  $("#totalBalance").textContent = currency(balance);
-  $("#totalIncome").textContent = currency(income);
-  $("#totalExpenses").textContent = currency(expenses);
-  $("#savingsRate").textContent = `${savings.toFixed(1)}%`;
-  $("#incomeCaption").textContent = shortCurrency(income);
-  $("#expenseCaption").textContent = shortCurrency(expenses);
-  $("#donutTotal").textContent = shortCurrency(expenses);
+function $(id) {
+  return document.getElementById(id);
 }
 
-function formatMonthLabel(monthKey) {
-  const [year, month] = monthKey.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-IN", { month: "short", year: "numeric" }).format(new Date(year, month - 1, 1));
-}
-
-function renderBars() {
-  const active = getActiveTransactions();
-  const byMonth = active.reduce((acc, item) => {
-    const key = item.date.slice(0, 7);
-    if (!acc[key]) acc[key] = { income: 0, expense: 0 };
-    if (item.type === "INCOME") acc[key].income += Number(item.amount);
-    if (item.type === "EXPENSE") acc[key].expense += Number(item.amount);
-    return acc;
-  }, {});
-
-  const sortedMonths = Object.keys(byMonth).sort();
-  const maxValue = sortedMonths.reduce(
-    (max, key) => Math.max(max, byMonth[key].income, byMonth[key].expense),
-    1000
-  );
-
-  const yLabels = [1, 0.75, 0.5, 0.25, 0].map((ratio) => {
-    const val = Math.round(maxValue * ratio);
-    return `<span>${val === 0 ? "0" : shortCurrency(val).replace("₹", "")}</span>`;
-  });
-  $(".chart-y-labels").innerHTML = yLabels.join("");
-
-  if (sortedMonths.length === 0) {
-    $("#barGroups").innerHTML = '<div class="bar-group"><span class="bar-label">No data</span></div>';
-    return;
+function generateClientTxnId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
   }
-
-  $("#barGroups").innerHTML = sortedMonths.map((key) => {
-    const { income, expense } = byMonth[key];
-    const incomeHeight = income > 0 ? Math.max(2, (income / maxValue) * 100) : 0;
-    const expenseHeight = expense > 0 ? Math.max(2, (expense / maxValue) * 100) : 0;
-    return `
-      <div class="bar-group">
-        <div class="bar income" style="height:${incomeHeight}%" title="Income: ${currency(income)}"></div>
-        <div class="bar expense" style="height:${expenseHeight}%" title="Expenses: ${currency(expense)}"></div>
-        <span class="bar-label">${escapeHtml(formatMonthLabel(key))}</span>
-      </div>`;
-  }).join("");
+  return `txn_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function renderCategories() {
-  const expenses = getActiveTransactions().filter((t) => t.type === "EXPENSE");
-  const totals = expenses.reduce((acc, item) => {
-    acc[item.category] = (acc[item.category] || 0) + Number(item.amount);
-    return acc;
-  }, {});
-  const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
-  const total = sorted.reduce((sum, [, amount]) => sum + amount, 0);
+function formatCurrency(amount) {
+  const num = Number(amount) || 0;
+  return '₹' + new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }).format(num);
+}
 
-  if (!total) {
-    $("#donutChart").style.background = "conic-gradient(#344238 0 100%)";
-    $("#categoryLegend").innerHTML = '<p class="muted">No expenses recorded yet.</p>';
-    return;
+function formatCompactCurrency(amount) {
+  const num = Number(amount) || 0;
+  if (Math.abs(num) >= 1000) {
+    return '₹' + (num / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
   }
-
-  let current = 0;
-  const segments = sorted.map(([name, amount]) => {
-    const start = current;
-    current += amount / total * 100;
-    return `${CATEGORY_META[name]?.color || CATEGORY_META.Other.color} ${start}% ${current}%`;
-  });
-  $("#donutChart").style.background = `conic-gradient(${segments.join(",")})`;
-  $("#categoryLegend").innerHTML = sorted.slice(0, 4).map(([name, amount]) => `
-    <div class="category-item">
-      <i class="category-color" style="background:${CATEGORY_META[name]?.color || CATEGORY_META.Other.color}"></i>
-      <span>${escapeHtml(name)}</span><strong>${Math.round(amount / total * 100)}%</strong>
-    </div>`).join("");
+  return '₹' + Math.round(num);
 }
 
-function renderTransactions() {
-  const active = getActiveTransactions();
-  const query = $("#searchInput").value.trim().toLowerCase();
-  const type = $("#typeFilter").value;
-  const filtered = active.filter((item) => {
-    const matchesQuery = `${item.description} ${item.category} ${item.type}`.toLowerCase().includes(query);
-    return matchesQuery && (type === "all" || item.type === type);
-  });
-
-  $("#transactionRows").innerHTML = filtered.map((item) => {
-    const isIncome = item.type === "INCOME";
-    const meta = CATEGORY_META[item.category] || CATEGORY_META.Other;
-    return `<tr>
-      <td><div class="transaction-name"><span class="transaction-icon ${isIncome ? "" : "expense"}">${meta.icon}</span>${escapeHtml(item.description)}</div></td>
-      <td><span class="category-pill">${escapeHtml(item.category)}</span></td>
-      <td>${formatDate(item.date)}</td>
-      <td><span class="type-label ${isIncome ? "income" : "expense"}">${isIncome ? "Income" : "Expense"}</span></td>
-      <td class="amount-cell ${isIncome ? "income" : "expense"}">${isIncome ? "+" : "−"}${currency(Number(item.amount))}</td>
-      <td><button class="row-menu" title="Delete transaction" aria-label="Delete ${escapeHtml(item.description)}" data-delete="${escapeHtml(item.id)}">···</button></td>
-    </tr>`;
-  }).join("");
-
-  $("#emptyState").classList.toggle("hidden", filtered.length !== 0);
-  $("#transactionCount").textContent = `Showing ${filtered.length} of ${active.length} transactions`;
+function formatDate(dateStr) {
+  if (!dateStr) return '';
+  const d = new Date(dateStr + 'T00:00:00');
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-function renderAll() {
-  renderSummary();
-  renderBars();
-  renderCategories();
-  renderTransactions();
+function getInitials(name) {
+  if (!name) return 'U';
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (char) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;"
-  })[char]);
-}
-
-function populateCategories() {
-  const options = selectedType === "INCOME"
-    ? ["Salary", "Freelancing", "Education", "Other"]
-    : ["Food", "Shopping", "Transport", "Education", "Other"];
-  $("#transactionCategory").innerHTML = options.map((category) => `<option value="${category}">${category}</option>`).join("");
-}
-
-function openModal() {
-  $("#modalBackdrop").classList.remove("hidden");
-  $("#transactionTitle").focus();
-}
-function closeModal() {
-  $("#modalBackdrop").classList.add("hidden");
-  $("#transactionForm").reset();
-  $("#formError").classList.add("hidden");
-  selectedType = "EXPENSE";
-  updateTypeToggle();
-  populateCategories();
-}
-function updateTypeToggle() {
-  document.querySelectorAll(".type-option").forEach((button) => {
-    button.classList.toggle("active", button.dataset.type === selectedType);
-  });
-  $("#transactionType").value = selectedType;
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function showToast(message) {
-  $("#toast p").textContent = message;
-  $("#toast").classList.remove("hidden");
-  window.clearTimeout(showToast.timer);
-  showToast.timer = window.setTimeout(() => $("#toast").classList.add("hidden"), 2600);
+  const toast = $('toast');
+  if (!toast) return;
+  toast.querySelector('p').textContent = message;
+  toast.classList.remove('hidden');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => toast.classList.add('hidden'), 3000);
 }
 
-function setGreeting() {
-  const now = new Date();
-  const hour = now.getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  document.querySelector(".page-heading h1").innerHTML = `${greeting}, Harsh <span class="wave">✳</span>`;
-  $("#greetingDate").textContent = new Intl.DateTimeFormat("en-IN", {
-    weekday: "long", month: "long", day: "numeric"
-  }).format(now).toUpperCase();
-}
+// Theme & Accent Engine
+function applyThemeAndAccent(themeMode, accentColor) {
+  const theme = (themeMode || 'dark').toLowerCase() === 'light' ? 'light' : 'dark';
+  const validAccents = ['emerald', 'cyan', 'pink', 'amber', 'violet'];
+  const accent = validAccents.includes((accentColor || '').toLowerCase())
+    ? accentColor.toLowerCase()
+    : 'emerald';
 
-$("#openTransaction").addEventListener("click", openModal);
-$("#closeModal").addEventListener("click", closeModal);
-$("#cancelModal").addEventListener("click", closeModal);
-$("#modalBackdrop").addEventListener("click", (event) => {
-  if (event.target === $("#modalBackdrop")) closeModal();
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape") closeModal();
-});
+  state.theme = theme;
+  state.accent = accent;
 
-document.querySelectorAll(".type-option").forEach((button) => {
-  button.addEventListener("click", () => {
-    selectedType = button.dataset.type;
-    updateTypeToggle();
-    populateCategories();
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.accent = accent;
+  localStorage.setItem(STORAGE_KEYS.theme, theme);
+  localStorage.setItem(STORAGE_KEYS.accent, accent);
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', theme === 'light' ? '#f4f7f5' : '#101411');
+  }
+
+  const icon = $('theme-toggle-icon');
+  const label = $('theme-toggle-label');
+  if (icon) icon.textContent = theme === 'light' ? '☀' : '☾';
+  if (label) label.textContent = theme === 'light' ? 'Light' : 'Dark';
+
+  document.querySelectorAll('.accent-swatch').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.accentChoice === accent);
   });
-});
+}
 
-$("#transactionForm").addEventListener("submit", async (event) => {
+async function persistThemePreference(themeMode, accentColor) {
+  applyThemeAndAccent(themeMode, accentColor);
+  if (state.user) {
+    state.user.themeMode = state.theme.toUpperCase();
+    state.user.accentColor = state.accent;
+    writeJson(STORAGE_KEYS.user, state.user);
+  }
+  if (!state.token || !navigator.onLine) return;
+  try {
+    const updated = await apiRequest('/api/users/me', {
+      method: 'PUT',
+      body: JSON.stringify({
+        themeMode: state.theme.toUpperCase(),
+        accentColor: state.accent
+      })
+    });
+    state.user = updated;
+    writeJson(STORAGE_KEYS.user, updated);
+  } catch {
+    // Keep local preference if offline or request fails
+  }
+}
+
+// API Helper
+async function apiRequest(path, options = {}) {
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(options.headers || {})
+  };
+  if (state.token) {
+    headers.Authorization = `Bearer ${state.token}`;
+  }
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers
+  });
+
+  if (response.status === 401) {
+    handleUnauthorized();
+    throw new Error('Session expired. Please sign in again.');
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  const text = await response.text();
+  let data = null;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = null;
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error((data && (data.error || data.message)) || `Request failed (${response.status})`);
+  }
+
+  return data;
+}
+
+function handleUnauthorized() {
+  clearSession();
+  showAuthView('Session expired. Please sign in again.');
+}
+
+function clearSession() {
+  state.token = null;
+  state.user = null;
+  state.accounts = [];
+  state.transactions = [];
+  state.pendingTxns = [];
+  state.selectedAccountId = 'all';
+  localStorage.removeItem(STORAGE_KEYS.token);
+  localStorage.removeItem(STORAGE_KEYS.user);
+  localStorage.removeItem(STORAGE_KEYS.accounts);
+  localStorage.removeItem(STORAGE_KEYS.transactions);
+  localStorage.removeItem(STORAGE_KEYS.pendingTxns);
+}
+
+// Auth Views
+function showAuthView(errorMessage = '') {
+  $('auth-view').classList.remove('hidden');
+  $('app-shell').classList.add('hidden');
+  const errEl = $('auth-error');
+  if (errorMessage) {
+    errEl.textContent = errorMessage;
+    errEl.classList.remove('hidden');
+  } else {
+    errEl.classList.add('hidden');
+  }
+}
+
+function showAppShell() {
+  $('auth-view').classList.add('hidden');
+  $('app-shell').classList.remove('hidden');
+  renderAll();
+}
+
+function setAuthMode(mode) {
+  state.authMode = mode;
+  const isRegister = mode === 'register';
+  $('auth-tab-login').classList.toggle('active', !isRegister);
+  $('auth-tab-register').classList.toggle('active', isRegister);
+  $('auth-tab-login').setAttribute('aria-selected', String(!isRegister));
+  $('auth-tab-register').setAttribute('aria-selected', String(isRegister));
+  $('auth-name-group').classList.toggle('hidden', !isRegister);
+  $('auth-name').required = isRegister;
+  $('auth-password').setAttribute('autocomplete', isRegister ? 'new-password' : 'current-password');
+  $('auth-submit').querySelector('span').textContent = isRegister ? 'Create account' : 'Sign in';
+  $('auth-error').classList.add('hidden');
+}
+
+async function handleAuthSubmit(event) {
   event.preventDefault();
-  const amount = Number($("#transactionAmount").value);
-  const description = $("#transactionTitle").value.trim();
-  const date = $("#transactionDate").value;
-  const category = $("#transactionCategory").value;
-  const error = $("#formError");
+  const errEl = $('auth-error');
+  errEl.classList.add('hidden');
 
-  if (!description || !date || !category || !Number.isFinite(amount) || amount <= 0) {
-    error.textContent = "Enter a description, valid date, category and amount greater than zero.";
-    error.classList.remove("hidden");
+  const email = $('auth-email').value.trim();
+  const password = $('auth-password').value;
+  const fullName = $('auth-name').value.trim();
+
+  if (state.authMode === 'register' && !fullName) {
+    errEl.textContent = 'Full name is required.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  if (!email || password.length < 6) {
+    errEl.textContent = 'Enter a valid email and a password of at least 6 characters.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const submitBtn = $('auth-submit');
+  submitBtn.disabled = true;
+  submitBtn.querySelector('span').textContent = state.authMode === 'register' ? 'Creating...' : 'Signing in...';
+
+  try {
+    const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
+    const payload = state.authMode === 'register'
+      ? { fullName, email, password }
+      : { email, password };
+
+    const auth = await apiRequest(endpoint, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+
+    state.token = auth.token;
+    state.user = auth.user;
+    localStorage.setItem(STORAGE_KEYS.token, auth.token);
+    writeJson(STORAGE_KEYS.user, auth.user);
+
+    if (auth.user) {
+      applyThemeAndAccent(auth.user.themeMode, auth.user.accentColor);
+    }
+
+    $('auth-form').reset();
+    showAppShell();
+    await syncAndRefresh();
+  } catch (err) {
+    errEl.textContent = err.message || 'Authentication failed.';
+    errEl.classList.remove('hidden');
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.querySelector('span').textContent = state.authMode === 'register' ? 'Create account' : 'Sign in';
+  }
+}
+
+// Sync & Offline Queue
+function updateSyncBadge() {
+  const badge = $('sync-status');
+  const storageLabel = $('storage-label');
+  if (!badge) return;
+
+  const pendingCount = state.pendingTxns.length;
+  const textEl = badge.querySelector('.sync-text');
+
+  if (state.isSyncing) {
+    badge.dataset.sync = 'syncing';
+    textEl.textContent = 'Syncing...';
+    if (storageLabel) storageLabel.innerHTML = '<i></i> Syncing with Moneta Cloud...';
+    return;
+  }
+
+  if (state.isOffline || !navigator.onLine || pendingCount > 0) {
+    badge.dataset.sync = 'offline';
+    textEl.textContent = pendingCount > 0 ? `Offline · ${pendingCount} pending` : 'Offline';
+    if (storageLabel) {
+      storageLabel.innerHTML = pendingCount > 0
+        ? `<i></i> Offline queue · ${pendingCount} pending`
+        : '<i></i> Cached locally · Offline';
+    }
+    return;
+  }
+
+  badge.dataset.sync = 'synced';
+  textEl.textContent = 'Synced';
+  if (storageLabel) storageLabel.innerHTML = '<i></i> Synced with Moneta Cloud';
+}
+
+async function syncAndRefresh() {
+  if (!state.token) return;
+  if (!navigator.onLine) {
+    state.isOffline = true;
+    updateSyncBadge();
+    return;
+  }
+
+  state.isSyncing = true;
+  state.isOffline = false;
+  updateSyncBadge();
+
+  try {
+    if (state.pendingTxns.length > 0) {
+      const payload = state.pendingTxns.map((tx) => ({
+        accountId: tx.accountId,
+        toAccountId: tx.toAccountId || null,
+        amount: tx.amount,
+        description: tx.description,
+        type: tx.type,
+        category: tx.category || null,
+        date: tx.date,
+        clientTxnId: tx.clientTxnId
+      }));
+
+      const syncRes = await apiRequest('/api/transactions/sync', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+
+      state.pendingTxns = [];
+      writeJson(STORAGE_KEYS.pendingTxns, []);
+
+      if (syncRes && Array.isArray(syncRes.accounts) && Array.isArray(syncRes.transactions)) {
+        state.accounts = syncRes.accounts;
+        state.transactions = syncRes.transactions;
+        writeJson(STORAGE_KEYS.accounts, state.accounts);
+        writeJson(STORAGE_KEYS.transactions, state.transactions);
+      }
+    }
+
+    const [accounts, transactions, user] = await Promise.all([
+      apiRequest('/api/accounts'),
+      apiRequest('/api/transactions'),
+      apiRequest('/api/users/me')
+    ]);
+
+    state.accounts = Array.isArray(accounts) ? accounts : [];
+    state.transactions = Array.isArray(transactions) ? transactions : [];
+    if (user) {
+      state.user = user;
+      writeJson(STORAGE_KEYS.user, user);
+      applyThemeAndAccent(user.themeMode, user.accentColor);
+    }
+
+    writeJson(STORAGE_KEYS.accounts, state.accounts);
+    writeJson(STORAGE_KEYS.transactions, state.transactions);
+    state.isOffline = false;
+  } catch (err) {
+    state.isOffline = true;
+    console.warn('Sync failed, using cached data:', err.message);
+  } finally {
+    state.isSyncing = false;
+    updateSyncBadge();
+    renderAll();
+  }
+}
+
+// Effective State (Server + Optimistic Pending Queue)
+function getEffectiveAccounts() {
+  const serverIds = new Set(
+    state.transactions.map((t) => t.clientTxnId).filter(Boolean)
+  );
+  const map = new Map();
+  const list = state.accounts.map((acc) => {
+    const copy = { ...acc, currentBalance: Number(acc.currentBalance ?? acc.initialBalance ?? 0) };
+    map.set(copy.id, copy);
+    return copy;
+  });
+
+  for (const pending of state.pendingTxns) {
+    if (pending.clientTxnId && serverIds.has(pending.clientTxnId)) continue;
+    const amt = Number(pending.amount) || 0;
+    const src = map.get(Number(pending.accountId));
+    if (pending.type === 'INCOME' && src) {
+      src.currentBalance += amt;
+    } else if (pending.type === 'EXPENSE' && src) {
+      src.currentBalance -= amt;
+    } else if (pending.type === 'TRANSFER') {
+      if (src) src.currentBalance -= amt;
+      const dst = map.get(Number(pending.toAccountId));
+      if (dst) dst.currentBalance += amt;
+    }
+  }
+  return list;
+}
+
+function getEffectiveTransactions() {
+  const serverIds = new Set(
+    state.transactions.map((t) => t.clientTxnId).filter(Boolean)
+  );
+  const accountMap = new Map(state.accounts.map((a) => [a.id, a.name]));
+
+  const pendingDisplay = state.pendingTxns
+    .filter((p) => !p.clientTxnId || !serverIds.has(p.clientTxnId))
+    .map((p) => ({
+      id: p.clientTxnId,
+      accountId: Number(p.accountId),
+      accountName: accountMap.get(Number(p.accountId)) || 'Wallet',
+      toAccountId: p.toAccountId ? Number(p.toAccountId) : null,
+      toAccountName: p.toAccountId ? (accountMap.get(Number(p.toAccountId)) || 'Wallet') : null,
+      amount: Number(p.amount),
+      description: p.description,
+      type: p.type,
+      category: p.category || (p.type === 'TRANSFER' ? 'Transfer' : p.description),
+      date: p.date,
+      clientTxnId: p.clientTxnId,
+      isPending: true
+    }));
+
+  return [...pendingDisplay, ...state.transactions];
+}
+
+function getScopedTransactions(allTxns) {
+  if (state.selectedAccountId === 'all') return allTxns;
+  const targetId = Number(state.selectedAccountId);
+  return allTxns.filter(
+    (tx) => Number(tx.accountId) === targetId || Number(tx.toAccountId) === targetId
+  );
+}
+
+// Rendering
+function renderAll() {
+  renderProfileAndGreeting();
+  updateSyncBadge();
+
+  const accounts = getEffectiveAccounts();
+  if (
+    state.selectedAccountId !== 'all' &&
+    !accounts.some((a) => a.id === Number(state.selectedAccountId))
+  ) {
+    state.selectedAccountId = 'all';
+  }
+
+  const allTxns = getEffectiveTransactions();
+  const scopedTxns = getScopedTransactions(allTxns);
+
+  renderWalletStrip(accounts);
+  renderSummary(accounts, scopedTxns);
+  renderBarChart(scopedTxns);
+  renderDonutChart(scopedTxns);
+  renderTransactionsTable(scopedTxns);
+}
+
+function renderProfileAndGreeting() {
+  const fullName = state.user?.fullName || 'Moneta User';
+  const firstName = fullName.split(/\s+/)[0] || 'there';
+  const initials = getInitials(fullName);
+
+  $('user-name').textContent = fullName;
+  $('user-initials').textContent = initials;
+  $('top-user-initials').textContent = initials;
+  $('greeting-name').textContent = firstName;
+
+  const emailEl = $('user-email-label');
+  if (emailEl && state.user?.email) {
+    emailEl.textContent = state.user.email;
+  }
+
+  const dateEl = $('greetingDate');
+  if (dateEl) {
+    dateEl.textContent = new Date()
+      .toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
+      .toUpperCase();
+  }
+}
+
+function renderWalletStrip(accounts) {
+  const strip = $('wallet-strip');
+  if (!strip) return;
+
+  const totalBalance = accounts.reduce((sum, a) => sum + Number(a.currentBalance || 0), 0);
+
+  let html = `
+    <button type="button" class="wallet-card all-card ${state.selectedAccountId === 'all' ? 'active' : ''}" data-account-id="all">
+      <div class="wallet-card-top">
+        <span class="wallet-badge">ALL</span>
+        <span class="wallet-type-tag">OVERVIEW</span>
+      </div>
+      <strong class="wallet-name">All Accounts</strong>
+      <span class="wallet-balance">${formatCurrency(totalBalance)}</span>
+    </button>
+  `;
+
+  for (const acc of accounts) {
+    const isActive = Number(state.selectedAccountId) === acc.id;
+    const isLow = acc.lowBalanceThreshold != null && Number(acc.currentBalance) <= Number(acc.lowBalanceThreshold);
+    const color = acc.color || '#9be4a9';
+
+    html += `
+      <button type="button" class="wallet-card ${isActive ? 'active' : ''}" data-account-id="${acc.id}" style="--wallet-accent:${escapeHtml(color)}">
+        <div class="wallet-card-top">
+          <span class="wallet-badge">${escapeHtml(acc.type || 'WALLET')}</span>
+          ${isLow ? '<span class="wallet-low-badge">LOW</span>' : '<span class="wallet-type-tag">ACTIVE</span>'}
+        </div>
+        <strong class="wallet-name">${escapeHtml(acc.name)}</strong>
+        <span class="wallet-balance">${formatCurrency(acc.currentBalance)}</span>
+      </button>
+    `;
+  }
+
+  strip.innerHTML = html;
+}
+
+function renderSummary(accounts, scopedTxns) {
+  let balance = 0;
+  let scopeLabel = 'Across all accounts';
+
+  if (state.selectedAccountId === 'all') {
+    balance = accounts.reduce((sum, a) => sum + Number(a.currentBalance || 0), 0);
+  } else {
+    const selected = accounts.find((a) => a.id === Number(state.selectedAccountId));
+    balance = selected ? Number(selected.currentBalance || 0) : 0;
+    scopeLabel = selected ? `${selected.name} balance` : 'Selected wallet';
+  }
+
+  let income = 0;
+  let expenses = 0;
+  const targetId = state.selectedAccountId === 'all' ? null : Number(state.selectedAccountId);
+
+  for (const tx of scopedTxns) {
+    const amt = Number(tx.amount) || 0;
+    if (tx.type === 'INCOME') {
+      income += amt;
+    } else if (tx.type === 'EXPENSE') {
+      expenses += amt;
+    } else if (tx.type === 'TRANSFER' && targetId !== null) {
+      if (Number(tx.toAccountId) === targetId) income += amt;
+      else if (Number(tx.accountId) === targetId) expenses += amt;
+    }
+  }
+
+  const savingsRate = income > 0 ? Math.max(0, ((income - expenses) / income) * 100) : 0;
+
+  $('totalBalance').textContent = formatCurrency(balance);
+  $('balance-scope-label').textContent = scopeLabel;
+  $('totalIncome').textContent = formatCurrency(income);
+  $('totalExpenses').textContent = formatCurrency(expenses);
+  $('savingsRate').textContent = `${savingsRate.toFixed(1)}%`;
+}
+
+function renderBarChart(scopedTxns) {
+  const period = $('periodSelect')?.value || 'all';
+  const now = new Date();
+  const targetId = state.selectedAccountId === 'all' ? null : Number(state.selectedAccountId);
+
+  const filtered = period === 'month'
+    ? scopedTxns.filter((tx) => {
+        const d = new Date(tx.date + 'T00:00:00');
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      })
+    : scopedTxns;
+
+  const buckets = new Map();
+  let totalInc = 0;
+  let totalExp = 0;
+
+  for (const tx of filtered) {
+    const key = (tx.date || '').slice(0, 7) || 'Unknown';
+    if (!buckets.has(key)) buckets.set(key, { income: 0, expense: 0 });
+    const entry = buckets.get(key);
+    const amt = Number(tx.amount) || 0;
+
+    if (tx.type === 'INCOME') {
+      entry.income += amt;
+      totalInc += amt;
+    } else if (tx.type === 'EXPENSE') {
+      entry.expense += amt;
+      totalExp += amt;
+    } else if (tx.type === 'TRANSFER' && targetId !== null) {
+      if (Number(tx.toAccountId) === targetId) {
+        entry.income += amt;
+        totalInc += amt;
+      } else if (Number(tx.accountId) === targetId) {
+        entry.expense += amt;
+        totalExp += amt;
+      }
+    }
+  }
+
+  const sortedKeys = Array.from(buckets.keys()).sort().slice(-6);
+  const maxVal = Math.max(
+    1000,
+    ...sortedKeys.map((k) => Math.max(buckets.get(k).income, buckets.get(k).expense))
+  );
+
+  const yLabels = document.querySelector('.chart-y-labels');
+  if (yLabels) {
+    yLabels.innerHTML = [1, 0.75, 0.5, 0.25, 0]
+      .map((f) => `<span>${formatCompactCurrency(maxVal * f).replace('₹', '')}</span>`)
+      .join('');
+  }
+
+  const barGroups = $('barGroups');
+  if (barGroups) {
+    if (sortedKeys.length === 0) {
+      barGroups.innerHTML = '<div class="bar-group"><span class="bar-label">No data</span></div>';
+    } else {
+      barGroups.innerHTML = sortedKeys.map((key) => {
+        const { income, expense } = buckets.get(key);
+        const incH = Math.max(2, Math.round((income / maxVal) * 100));
+        const expH = Math.max(2, Math.round((expense / maxVal) * 100));
+        const labelDate = new Date(key + '-01T00:00:00');
+        const label = Number.isNaN(labelDate.getTime())
+          ? key
+          : labelDate.toLocaleDateString('en-US', { month: 'short' });
+
+        return `
+          <div class="bar-group" title="${label}: Income ${formatCurrency(income)} · Expenses ${formatCurrency(expense)}">
+            <div class="bar income" style="height:${incH}%"></div>
+            <div class="bar expense" style="height:${expH}%"></div>
+            <span class="bar-label">${escapeHtml(label)}</span>
+          </div>
+        `;
+      }).join('');
+    }
+  }
+
+  $('incomeCaption').textContent = formatCompactCurrency(totalInc);
+  $('expenseCaption').textContent = formatCompactCurrency(totalExp);
+}
+
+function renderDonutChart(scopedTxns) {
+  const targetId = state.selectedAccountId === 'all' ? null : Number(state.selectedAccountId);
+  const byCategory = new Map();
+  let totalSpent = 0;
+
+  for (const tx of scopedTxns) {
+    const isOutflow = tx.type === 'EXPENSE' ||
+      (tx.type === 'TRANSFER' && targetId !== null && Number(tx.accountId) === targetId);
+    if (!isOutflow) continue;
+
+    const cat = tx.category || 'Other';
+    const amt = Number(tx.amount) || 0;
+    byCategory.set(cat, (byCategory.get(cat) || 0) + amt);
+    totalSpent += amt;
+  }
+
+  const entries = Array.from(byCategory.entries()).sort((a, b) => b[1] - a[1]);
+  const donut = $('donutChart');
+  const legend = $('categoryLegend');
+  $('donutTotal').textContent = formatCompactCurrency(totalSpent);
+
+  if (entries.length === 0 || totalSpent <= 0) {
+    if (donut) donut.style.background = 'var(--panel2)';
+    if (legend) legend.innerHTML = '<div class="category-item"><span>No expenses yet</span></div>';
+    return;
+  }
+
+  let accPct = 0;
+  const segments = entries.slice(0, 6).map(([cat, val], idx) => {
+    const pct = (val / totalSpent) * 100;
+    const start = accPct;
+    accPct += pct;
+    const color = DONUT_COLORS[idx % DONUT_COLORS.length];
+    return { cat, val, pct, color, stop: `${color} ${start.toFixed(1)}% ${accPct.toFixed(1)}%` };
+  });
+
+  if (donut) {
+    donut.style.background = `conic-gradient(${segments.map((s) => s.stop).join(', ')})`;
+  }
+
+  if (legend) {
+    legend.innerHTML = segments.map((s) => `
+      <div class="category-item">
+        <span class="category-color" style="background:${s.color}"></span>
+        <span>${escapeHtml(s.cat)}</span>
+        <strong>${Math.round(s.pct)}%</strong>
+      </div>
+    `).join('');
+  }
+}
+
+function renderTransactionsTable(scopedTxns) {
+  const query = ($('searchInput')?.value || '').trim().toLowerCase();
+  const typeFilter = $('typeFilter')?.value || 'all';
+
+  const filtered = scopedTxns.filter((tx) => {
+    if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
+    if (!query) return true;
+    return (
+      (tx.description || '').toLowerCase().includes(query) ||
+      (tx.category || '').toLowerCase().includes(query) ||
+      (tx.accountName || '').toLowerCase().includes(query) ||
+      (tx.toAccountName || '').toLowerCase().includes(query)
+    );
+  });
+
+  const tbody = $('transactionRows');
+  const emptyState = $('emptyState');
+  $('transactionCount').textContent = `Showing ${filtered.length} transaction${filtered.length === 1 ? '' : 's'}`;
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '';
+    emptyState.classList.remove('hidden');
+    return;
+  }
+
+  emptyState.classList.add('hidden');
+  tbody.innerHTML = filtered.map((tx) => {
+    const typeLower = (tx.type || 'EXPENSE').toLowerCase();
+    const icon = tx.type === 'INCOME' ? '↙' : tx.type === 'TRANSFER' ? '⇄' : '↗';
+    const sign = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
+    const accountLabel = tx.type === 'TRANSFER' && tx.toAccountName
+      ? `${tx.accountName} → ${tx.toAccountName}`
+      : (tx.accountName || 'Wallet');
+
+    return `
+      <tr>
+        <td>
+          <div class="transaction-name">
+            <span class="transaction-icon ${typeLower}">${icon}</span>
+            <span>${escapeHtml(tx.description)}${tx.isPending ? ' <em class="muted">(pending)</em>' : ''}</span>
+          </div>
+        </td>
+        <td>${escapeHtml(accountLabel)}</td>
+        <td><span class="category-pill">${escapeHtml(tx.category || 'General')}</span></td>
+        <td>${escapeHtml(formatDate(tx.date))}</td>
+        <td><span class="type-label ${typeLower}">${escapeHtml(tx.type)}</span></td>
+        <td class="amount-cell ${typeLower}">${sign}${formatCurrency(tx.amount)}</td>
+        <td>
+          <button type="button" class="row-menu" data-delete-tx="${escapeHtml(String(tx.id))}" data-pending="${tx.isPending ? '1' : '0'}" title="Delete transaction" aria-label="Delete transaction">×</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+// Transaction Modal
+function populateCategorySelect(type) {
+  const select = $('transactionCategory');
+  if (!select) return;
+  const list = type === 'INCOME' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  select.innerHTML = list.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+}
+
+function populateTransactionAccounts(preselectAccountId) {
+  const accounts = getEffectiveAccounts();
+  const srcSelect = $('tx-account');
+  if (!srcSelect) return;
+
+  srcSelect.innerHTML = accounts
+    .map((a) => `<option value="${a.id}">${escapeHtml(a.name)} (${formatCurrency(a.currentBalance)})</option>`)
+    .join('');
+
+  if (preselectAccountId && accounts.some((a) => a.id === Number(preselectAccountId))) {
+    srcSelect.value = String(preselectAccountId);
+  } else if (accounts.length > 0) {
+    srcSelect.value = String(accounts[0].id);
+  }
+
+  populateDestinationAccounts();
+}
+
+function populateDestinationAccounts() {
+  const accounts = getEffectiveAccounts();
+  const srcId = Number($('tx-account')?.value);
+  const dstSelect = $('tx-to-account');
+  if (!dstSelect) return;
+
+  const others = accounts.filter((a) => a.id !== srcId);
+  dstSelect.innerHTML = others.length > 0
+    ? others.map((a) => `<option value="${a.id}">${escapeHtml(a.name)} (${formatCurrency(a.currentBalance)})</option>`).join('')
+    : '<option value="">No other wallet available</option>';
+}
+
+function setTransactionType(type) {
+  $('transactionType').value = type;
+  document.querySelectorAll('.type-option').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.type === type);
+  });
+
+  const isTransfer = type === 'TRANSFER';
+  $('tx-to-account-group').classList.toggle('hidden', !isTransfer);
+  $('tx-to-account').required = isTransfer;
+  $('tx-category-group').classList.toggle('hidden', isTransfer);
+  $('transactionCategory').required = !isTransfer;
+
+  if (!isTransfer) {
+    populateCategorySelect(type);
+  }
+}
+
+function openTransactionModal() {
+  const accounts = getEffectiveAccounts();
+  if (accounts.length === 0) {
+    showToast('Create a wallet first to add transactions.');
+    openWalletModal();
+    return;
+  }
+
+  $('transactionForm').reset();
+  $('formError').classList.add('hidden');
+  $('transactionDate').value = new Date().toISOString().slice(0, 10);
+
+  const defaultAccountId =
+    (state.selectedAccountId !== 'all' ? state.selectedAccountId : null) ||
+    state.user?.lastUsedAccountId ||
+    accounts[0]?.id;
+
+  populateTransactionAccounts(defaultAccountId);
+  setTransactionType('EXPENSE');
+  $('modalBackdrop').classList.remove('hidden');
+}
+
+function closeTransactionModal() {
+  $('modalBackdrop').classList.add('hidden');
+}
+
+async function handleTransactionSubmit(event) {
+  event.preventDefault();
+  const errEl = $('formError');
+  errEl.classList.add('hidden');
+
+  const type = $('transactionType').value;
+  const accountId = Number($('tx-account').value);
+  const toAccountId = type === 'TRANSFER' ? Number($('tx-to-account').value) : null;
+  const description = $('transactionTitle').value.trim();
+  const amount = Number($('transactionAmount').value);
+  const date = $('transactionDate').value;
+  const category = type === 'TRANSFER' ? 'Transfer' : $('transactionCategory').value;
+
+  if (!accountId || !description || !amount || amount <= 0 || !date) {
+    errEl.textContent = 'Please fill in all required fields.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  if (type === 'TRANSFER') {
+    if (!toAccountId) {
+      errEl.textContent = 'Create another wallet first to make a transfer.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    if (toAccountId === accountId) {
+      errEl.textContent = 'Source and destination wallets must be different.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+  }
+
+  const newTxn = {
+    accountId,
+    toAccountId,
+    amount,
+    description,
+    type,
+    category,
+    date,
+    clientTxnId: generateClientTxnId()
+  };
+
+  state.pendingTxns.unshift(newTxn);
+  writeJson(STORAGE_KEYS.pendingTxns, state.pendingTxns);
+
+  if (state.user) {
+    state.user.lastUsedAccountId = accountId;
+    writeJson(STORAGE_KEYS.user, state.user);
+  }
+
+  closeTransactionModal();
+  renderAll();
+
+  if (navigator.onLine) {
+    await syncAndRefresh();
+    showToast('Transaction saved & synced');
+  } else {
+    updateSyncBadge();
+    showToast('Saved offline · will sync when online');
+  }
+}
+
+async function handleDeleteTransaction(id, isPending) {
+  if (isPending) {
+    state.pendingTxns = state.pendingTxns.filter((t) => t.clientTxnId !== id);
+    writeJson(STORAGE_KEYS.pendingTxns, state.pendingTxns);
+    renderAll();
+    showToast('Pending transaction removed');
+    return;
+  }
+
+  if (!navigator.onLine) {
+    showToast('Cannot delete synced transaction while offline.');
     return;
   }
 
   try {
-    await FinanceApi.createTransaction({
-      description, amount, date, category, type: selectedType
-    });
-    transactions = await FinanceApi.getTransactions();
-    renderAll();
-    closeModal();
-    showToast("Transaction added successfully");
+    await apiRequest(`/api/transactions/${id}`, { method: 'DELETE' });
+    state.transactions = state.transactions.filter((t) => String(t.id) !== String(id));
+    writeJson(STORAGE_KEYS.transactions, state.transactions);
+    await syncAndRefresh();
+    showToast('Transaction deleted');
   } catch (err) {
-    error.textContent = err.message || "Could not save transaction. Please try again.";
-    error.classList.remove("hidden");
+    showToast(err.message || 'Failed to delete transaction.');
   }
-});
-
-$("#searchInput").addEventListener("input", renderTransactions);
-$("#typeFilter").addEventListener("change", renderTransactions);
-$("#periodSelect").addEventListener("change", () => {
-  renderAll();
-});
-
-$("#transactionRows").addEventListener("click", async (event) => {
-  const button = event.target.closest("[data-delete]");
-  if (!button) return;
-  const id = button.dataset.delete;
-  const target = transactions.find((item) => String(item.id) === String(id));
-  if (!target) return;
-  if (!window.confirm(`Delete "${target.description}"?`)) return;
-  await FinanceApi.deleteTransaction(id);
-  transactions = await FinanceApi.getTransactions();
-  renderAll();
-  showToast("Transaction deleted");
-});
-
-$("#viewCategories").addEventListener("click", () => {
-  $("#typeFilter").value = "EXPENSE";
-  renderTransactions();
-  $("#transactions").scrollIntoView({ behavior: "smooth", block: "start" });
-});
-document.querySelectorAll(".nav-link").forEach((link) => {
-  link.addEventListener("click", () => {
-    document.querySelectorAll(".nav-link").forEach((item) => item.classList.remove("active"));
-    link.classList.add("active");
-    $("#pageTitle").textContent = link.textContent.trim();
-    if (window.innerWidth <= 760) $("#sidebar").classList.remove("open");
-  });
-});
-$("#menuToggle").addEventListener("click", () => $("#sidebar").classList.toggle("open"));
-
-async function init() {
-  setGreeting();
-  populateCategories();
-  $("#transactionDate").value = new Date().toISOString().slice(0, 10);
-  transactions = await FinanceApi.getTransactions();
-  renderAll();
 }
+
+// Manage Wallets Modal
+function openWalletModal() {
+  resetWalletForm();
+  renderWalletModalList();
+  $('wallet-modal').classList.remove('hidden');
+}
+
+function closeWalletModal() {
+  $('wallet-modal').classList.add('hidden');
+}
+
+function resetWalletForm() {
+  $('wallet-id').value = '';
+  $('wallet-form-title').textContent = 'Create new wallet';
+  $('wallet-reset-btn').classList.add('hidden');
+  $('wallet-name').value = '';
+  $('wallet-type').value = 'WALLET';
+  $('wallet-initial-balance').value = '0';
+  $('wallet-threshold').value = '';
+  $('wallet-form-error').classList.add('hidden');
+  selectWalletColor('#9be4a9');
+}
+
+function selectWalletColor(color) {
+  $('wallet-color').value = color;
+  document.querySelectorAll('.wallet-color-swatch').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.color.toLowerCase() === color.toLowerCase());
+  });
+}
+
+function renderWalletModalList() {
+  const container = $('wallet-list');
+  const accounts = getEffectiveAccounts();
+  if (!container) return;
+
+  if (accounts.length === 0) {
+    container.innerHTML = '<p class="muted">No wallets yet. Create one below.</p>';
+    return;
+  }
+
+  container.innerHTML = accounts.map((acc) => `
+    <div class="wallet-list-item" style="--wallet-accent:${escapeHtml(acc.color || '#9be4a9')}">
+      <div class="wallet-list-info">
+        <strong>${escapeHtml(acc.name)}</strong>
+        <span>${escapeHtml(acc.type)} · ${formatCurrency(acc.currentBalance)}</span>
+      </div>
+      <div class="wallet-list-actions">
+        <button type="button" class="profile-action-btn" data-edit-wallet="${acc.id}">Edit</button>
+        <button type="button" class="profile-action-btn danger" data-delete-wallet="${acc.id}">Delete</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function startEditWallet(id) {
+  const acc = state.accounts.find((a) => a.id === Number(id));
+  if (!acc) return;
+
+  $('wallet-id').value = String(acc.id);
+  $('wallet-form-title').textContent = `Edit "${acc.name}"`;
+  $('wallet-reset-btn').classList.remove('hidden');
+  $('wallet-name').value = acc.name;
+  $('wallet-type').value = acc.type || 'WALLET';
+  $('wallet-initial-balance').value = acc.initialBalance ?? 0;
+  $('wallet-threshold').value = acc.lowBalanceThreshold ?? '';
+  selectWalletColor(acc.color || '#9be4a9');
+}
+
+async function handleWalletSubmit(event) {
+  event.preventDefault();
+  const errEl = $('wallet-form-error');
+  errEl.classList.add('hidden');
+
+  if (!navigator.onLine) {
+    errEl.textContent = 'Connect to the internet to create or edit wallets.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const editId = $('wallet-id').value;
+  const name = $('wallet-name').value.trim();
+  const type = $('wallet-type').value;
+  const color = $('wallet-color').value || '#9be4a9';
+  const initialBalance = Number($('wallet-initial-balance').value || 0);
+  const thresholdRaw = $('wallet-threshold').value;
+  const lowBalanceThreshold = thresholdRaw !== '' ? Number(thresholdRaw) : null;
+
+  if (!name) {
+    errEl.textContent = 'Wallet name is required.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const payload = {
+    name,
+    type,
+    color,
+    icon: type.toLowerCase(),
+    initialBalance,
+    lowBalanceThreshold
+  };
+
+  try {
+    if (editId) {
+      await apiRequest(`/api/accounts/${editId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      showToast('Wallet updated');
+    } else {
+      await apiRequest('/api/accounts', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      showToast('Wallet created');
+    }
+
+    resetWalletForm();
+    await syncAndRefresh();
+    renderWalletModalList();
+  } catch (err) {
+    errEl.textContent = err.message || 'Could not save wallet.';
+    errEl.classList.remove('hidden');
+  }
+}
+
+async function handleDeleteWallet(id) {
+  const errEl = $('wallet-form-error');
+  errEl.classList.add('hidden');
+
+  if (!navigator.onLine) {
+    errEl.textContent = 'Connect to the internet to delete a wallet.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    await apiRequest(`/api/accounts/${id}`, { method: 'DELETE' });
+    if (Number(state.selectedAccountId) === Number(id)) {
+      state.selectedAccountId = 'all';
+    }
+    await syncAndRefresh();
+    renderWalletModalList();
+    showToast('Wallet deleted');
+  } catch (err) {
+    errEl.textContent = err.message || 'Could not delete wallet.';
+    errEl.classList.remove('hidden');
+  }
+}
+
+// Profile Modal
+function openProfileModal() {
+  $('profile-name').value = state.user?.fullName || '';
+  $('profile-form-error').classList.add('hidden');
+  $('profile-modal').classList.remove('hidden');
+}
+
+function closeProfileModal() {
+  $('profile-modal').classList.add('hidden');
+}
+
+async function handleProfileSubmit(event) {
+  event.preventDefault();
+  const errEl = $('profile-form-error');
+  errEl.classList.add('hidden');
+
+  const fullName = $('profile-name').value.trim();
+  if (!fullName) {
+    errEl.textContent = 'Full name is required.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  if (!navigator.onLine) {
+    errEl.textContent = 'Connect to the internet to update your profile.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  try {
+    const updated = await apiRequest('/api/users/me', {
+      method: 'PUT',
+      body: JSON.stringify({ fullName })
+    });
+    state.user = updated;
+    writeJson(STORAGE_KEYS.user, updated);
+    closeProfileModal();
+    renderProfileAndGreeting();
+    showToast('Profile updated');
+  } catch (err) {
+    errEl.textContent = err.message || 'Could not update profile.';
+    errEl.classList.remove('hidden');
+  }
+}
+
+// Sidebar & Mobile Navigation
+function toggleSidebar(open) {
+  const sidebar = $('sidebar');
+  const overlay = $('sidebar-overlay');
+  const shouldOpen = open !== undefined ? open : !sidebar.classList.contains('open');
+  sidebar.classList.toggle('open', shouldOpen);
+  overlay.classList.toggle('hidden', !shouldOpen);
+}
+
+// Event Listeners & Boot
+function bindEvents() {
+  $('auth-tab-login').addEventListener('click', () => setAuthMode('login'));
+  $('auth-tab-register').addEventListener('click', () => setAuthMode('register'));
+  $('auth-form').addEventListener('submit', handleAuthSubmit);
+
+  $('theme-toggle').addEventListener('click', () => {
+    const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
+    persistThemePreference(nextTheme, state.accent);
+  });
+
+  document.querySelectorAll('.accent-swatch').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      persistThemePreference(state.theme, btn.dataset.accentChoice);
+    });
+  });
+
+  $('edit-profile-btn').addEventListener('click', () => {
+    toggleSidebar(false);
+    openProfileModal();
+  });
+  $('close-profile-modal').addEventListener('click', closeProfileModal);
+  $('cancel-profile-modal').addEventListener('click', closeProfileModal);
+  $('profile-form').addEventListener('submit', handleProfileSubmit);
+
+  $('logout-btn').addEventListener('click', () => {
+    toggleSidebar(false);
+    clearSession();
+    showAuthView();
+  });
+
+  $('menuToggle').addEventListener('click', () => toggleSidebar());
+  $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
+  $('refresh-sync-btn').addEventListener('click', () => syncAndRefresh());
+
+  document.querySelectorAll('.nav-link').forEach((link) => {
+    link.addEventListener('click', () => {
+      document.querySelectorAll('.nav-link').forEach((l) => l.classList.remove('active'));
+      link.classList.add('active');
+      $('pageTitle').textContent = link.textContent.trim();
+      toggleSidebar(false);
+    });
+  });
+
+  $('wallet-strip').addEventListener('click', (e) => {
+    const card = e.target.closest('.wallet-card');
+    if (!card) return;
+    const rawId = card.dataset.accountId;
+    state.selectedAccountId = rawId === 'all' ? 'all' : Number(rawId);
+    renderAll();
+  });
+
+  $('manage-wallets-btn').addEventListener('click', openWalletModal);
+  $('close-wallet-modal').addEventListener('click', closeWalletModal);
+  $('cancel-wallet-modal').addEventListener('click', closeWalletModal);
+  $('wallet-reset-btn').addEventListener('click', resetWalletForm);
+  $('wallet-form').addEventListener('submit', handleWalletSubmit);
+
+  $('wallet-color-picker').addEventListener('click', (e) => {
+    const btn = e.target.closest('.wallet-color-swatch');
+    if (btn) selectWalletColor(btn.dataset.color);
+  });
+
+  $('wallet-list').addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-edit-wallet]');
+    if (editBtn) {
+      startEditWallet(editBtn.dataset.editWallet);
+      return;
+    }
+    const delBtn = e.target.closest('[data-delete-wallet]');
+    if (delBtn) {
+      handleDeleteWallet(delBtn.dataset.deleteWallet);
+    }
+  });
+
+  $('openTransaction').addEventListener('click', openTransactionModal);
+  $('closeModal').addEventListener('click', closeTransactionModal);
+  $('cancelModal').addEventListener('click', closeTransactionModal);
+  $('transactionForm').addEventListener('submit', handleTransactionSubmit);
+  $('tx-account').addEventListener('change', populateDestinationAccounts);
+
+  document.querySelectorAll('.type-option').forEach((btn) => {
+    btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
+  });
+
+  $('periodSelect').addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
+  $('searchInput').addEventListener('input', () => renderTransactionsTable(getScopedTransactions(getEffectiveTransactions())));
+  $('typeFilter').addEventListener('change', () => renderTransactionsTable(getScopedTransactions(getEffectiveTransactions())));
+
+  $('transactionRows').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-tx]');
+    if (!delBtn) return;
+    handleDeleteTransaction(delBtn.dataset.deleteTx, delBtn.dataset.pending === '1');
+  });
+
+  $('mobile-bottom-nav').addEventListener('click', (e) => {
+    const item = e.target.closest('.mobile-nav-item');
+    if (!item) return;
+    const action = item.dataset.mobileNav;
+
+    if (action === 'add') {
+      openTransactionModal();
+      return;
+    }
+    if (action === 'themes') {
+      toggleSidebar(true);
+      return;
+    }
+
+    document.querySelectorAll('.mobile-nav-item').forEach((el) => el.classList.remove('active'));
+    item.classList.add('active');
+
+    const targetMap = {
+      overview: 'overview',
+      wallets: 'wallets',
+      history: 'transactions'
+    };
+    const target = $(targetMap[action]);
+    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+
+  window.addEventListener('online', () => {
+    state.isOffline = false;
+    syncAndRefresh();
+  });
+
+  window.addEventListener('offline', () => {
+    state.isOffline = true;
+    updateSyncBadge();
+  });
+}
+
+function init() {
+  applyThemeAndAccent(
+    state.user?.themeMode || state.theme,
+    state.user?.accentColor || state.accent
+  );
+  bindEvents();
+
+  if (state.token) {
+    showAppShell();
+    syncAndRefresh();
+  } else {
+    showAuthView();
+  }
+}
+
 init();

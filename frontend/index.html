@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-accent="emerald">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#101411">
   <title>Moneta — Personal Finance Manager</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,9 +11,49 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Auth Screen (shown when logged out) -->
+  <section class="auth-view" id="auth-view" aria-label="Authentication">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>moneta<span class="brand-dot">.</span></span>
+      </div>
+      <p class="auth-subtitle">Your personal finance workspace, synced across devices.</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="auth-tab active" id="auth-tab-login" data-mode="login" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" class="auth-tab" id="auth-tab-register" data-mode="register" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <div class="auth-field hidden" id="auth-name-group">
+          <label class="form-label" for="auth-name">Full Name</label>
+          <input class="form-input" id="auth-name" type="text" placeholder="e.g. Harsh Sharma" autocomplete="name" maxlength="100">
+        </div>
+
+        <div class="auth-field">
+          <label class="form-label" for="auth-email">Email</label>
+          <input class="form-input" id="auth-email" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <label class="form-label" for="auth-password">Password</label>
+          <input class="form-input" id="auth-password" type="password" placeholder="Minimum 6 characters" autocomplete="current-password" minlength="6" required>
+        </div>
+
+        <p class="auth-error hidden" id="auth-error" role="alert"></p>
+
+        <button type="submit" class="primary-button auth-submit" id="auth-submit">
+          <span>Sign in</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main App Shell (shown when logged in) -->
+  <div class="app-shell hidden" id="app-shell">
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#" aria-label="Moneta home">
+      <a class="brand" href="#overview" aria-label="Moneta home">
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>moneta<span class="brand-dot">.</span></span>
       </a>
@@ -21,66 +61,107 @@
       <div class="side-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
         <a class="nav-link active" href="#overview" data-section="overview"><span class="nav-icon">▦</span> Overview</a>
+        <a class="nav-link" href="#wallets" data-section="wallets" id="nav-wallets"><span class="nav-icon">◫</span> Wallets</a>
         <a class="nav-link" href="#transactions" data-section="transactions"><span class="nav-icon">↕</span> Transactions</a>
         <a class="nav-link" href="#categories" data-section="categories"><span class="nav-icon">◷</span> Categories</a>
       </nav>
 
       <div class="sidebar-bottom">
+        <!-- Theme & Accent Picker -->
+        <div class="theme-picker" id="theme-picker">
+          <div class="theme-picker-head">
+            <span class="side-label">APPEARANCE</span>
+            <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark or light theme" title="Switch theme">
+              <span class="theme-toggle-icon" id="theme-toggle-icon">☾</span>
+              <span id="theme-toggle-label">Dark</span>
+            </button>
+          </div>
+          <div class="accent-swatches" role="group" aria-label="Accent color">
+            <button type="button" class="accent-swatch active" data-accent-choice="emerald" aria-label="Emerald accent" title="Emerald"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="cyan" aria-label="Cyan accent" title="Cyan"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="pink" aria-label="Pink accent" title="Pink"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="amber" aria-label="Amber accent" title="Amber"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="violet" aria-label="Violet accent" title="Violet"></button>
+          </div>
+        </div>
+
         <div class="side-label">YOUR SPACE</div>
         <div class="profile-card">
-          <div class="avatar">HS</div>
-          <div class="profile-copy"><strong>Harsh Sharma</strong><span>Personal account</span></div>
-          <span class="more-dots">···</span>
+          <div class="avatar" id="user-initials">U</div>
+          <div class="profile-copy">
+            <strong id="user-name">Moneta User</strong>
+            <span id="user-email-label">Personal account</span>
+          </div>
         </div>
-        <div class="sidebar-note">
-          <span class="note-icon">✦</span>
-          <p>Your money, made clearer.</p>
-          <span>Small steps. Better habits.</span>
+        <div class="profile-actions">
+          <button type="button" class="profile-action-btn" id="edit-profile-btn">✎ Edit profile</button>
+          <button type="button" class="profile-action-btn danger" id="logout-btn">⎋ Logout</button>
         </div>
-        <div class="sidebar-foot">MONETA FINANCE <span>•</span> V 1.0</div>
+
+        <div class="sidebar-foot">MONETA FINANCE <span>•</span> V 2.0</div>
       </div>
     </aside>
+
+    <div class="sidebar-overlay hidden" id="sidebar-overlay"></div>
 
     <main class="main-content" id="overview">
       <header class="topbar">
         <button class="mobile-menu icon-button" id="menuToggle" aria-label="Open navigation">☰</button>
         <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageTitle">Overview</strong></div>
         <div class="topbar-actions">
-          <span class="live-indicator"><i></i> Local data</span>
-          <button class="icon-button notification-button" aria-label="Notifications" title="Notifications">♧</button>
-          <div class="top-avatar">HS</div>
+          <span class="live-indicator" id="sync-status" data-sync="synced"><i></i> <span class="sync-text">Synced</span></span>
+          <button type="button" class="icon-button notification-button" id="refresh-sync-btn" aria-label="Sync now" title="Sync now">↻</button>
+          <div class="top-avatar" id="top-user-initials">U</div>
         </div>
       </header>
 
       <section class="page-heading">
         <div>
           <p class="eyebrow" id="greetingDate">TUESDAY, DECEMBER 1</p>
-          <h1>Good afternoon, Harsh <span class="wave">✳</span></h1>
+          <h1>Welcome back, <span id="greeting-name">there</span> <span class="wave">✳</span></h1>
           <p class="muted">Here's what's happening with your money.</p>
         </div>
         <button class="primary-button" id="openTransaction"><span>＋</span> Add transaction</button>
       </section>
 
+      <!-- Horizontal Wallet Strip -->
+      <section class="wallet-strip-section" id="wallets" aria-label="Wallets and accounts">
+        <div class="wallet-strip-header">
+          <span class="side-label">WALLETS &amp; ACCOUNTS</span>
+          <button type="button" class="text-button" id="manage-wallets-btn">＋ Wallets</button>
+        </div>
+        <div class="wallet-strip" id="wallet-strip">
+          <button type="button" class="wallet-card all-card active" data-account-id="all">
+            <div class="wallet-card-top">
+              <span class="wallet-badge">ALL</span>
+              <span class="wallet-type-tag">OVERVIEW</span>
+            </div>
+            <strong class="wallet-name">All Accounts</strong>
+            <span class="wallet-balance" id="all-accounts-balance">₹0.00</span>
+          </button>
+        </div>
+      </section>
+
       <section class="summary-grid" aria-label="Financial summary">
         <article class="summary-card balance-card">
           <div class="card-topline"><span>Total balance</span><span class="card-symbol">↗</span></div>
-          <div class="balance-value" id="totalBalance">₹17,200.00</div>
-          <div class="balance-foot"><span class="status-dot"></span> Across all transactions</div>
+          <div class="balance-value" id="totalBalance">₹0.00</div>
+          <div class="balance-foot"><span class="status-dot"></span> <span id="balance-scope-label">Across all accounts</span></div>
           <div class="balance-decoration"></div>
         </article>
         <article class="summary-card">
           <div class="card-topline"><span>Total income</span><span class="metric-icon income-icon">↙</span></div>
-          <div class="metric-value" id="totalIncome">₹20,000.00</div>
+          <div class="metric-value" id="totalIncome">₹0.00</div>
           <div class="metric-foot"><span class="positive-text">↗ Income received</span><span class="muted">This period</span></div>
         </article>
         <article class="summary-card">
           <div class="card-topline"><span>Total expenses</span><span class="metric-icon expense-icon">↗</span></div>
-          <div class="metric-value" id="totalExpenses">₹2,800.00</div>
+          <div class="metric-value" id="totalExpenses">₹0.00</div>
           <div class="metric-foot"><span class="negative-text">↗ Money spent</span><span class="muted">This period</span></div>
         </article>
         <article class="summary-card">
           <div class="card-topline"><span>Savings rate</span><span class="metric-icon savings-icon">◉</span></div>
-          <div class="metric-value" id="savingsRate">86.0%</div>
+          <div class="metric-value" id="savingsRate">0.0%</div>
           <div class="metric-foot"><span class="positive-text">↗ Keep it up</span><span class="muted">Income saved</span></div>
         </article>
       </section>
@@ -102,7 +183,7 @@
               <div class="bar-groups" id="barGroups"></div>
             </div>
           </div>
-          <div class="chart-caption"><span><b class="caption-dot green"></b> Income</span><strong id="incomeCaption">₹20,000</strong><span><b class="caption-dot orange"></b> Expenses</span><strong id="expenseCaption">₹2,800</strong></div>
+          <div class="chart-caption"><span><b class="caption-dot green"></b> Income</span><strong id="incomeCaption">₹0</strong><span><b class="caption-dot orange"></b> Expenses</span><strong id="expenseCaption">₹0</strong></div>
         </article>
 
         <article class="panel category-panel" id="categories">
@@ -111,7 +192,7 @@
             <button class="text-button" id="viewCategories">View all <span>→</span></button>
           </div>
           <div class="donut-wrap">
-            <div class="donut-chart" id="donutChart"><div class="donut-center"><strong id="donutTotal">₹2.8k</strong><span>Total spent</span></div></div>
+            <div class="donut-chart" id="donutChart"><div class="donut-center"><strong id="donutTotal">₹0</strong><span>Total spent</span></div></div>
           </div>
           <div class="category-legend" id="categoryLegend"></div>
         </article>
@@ -122,45 +203,174 @@
           <div><h2>Recent transactions</h2><p class="muted">A quick look at your latest activity</p></div>
           <div class="table-actions">
             <label class="search-box"><span>⌕</span><input type="search" id="searchInput" placeholder="Search transactions..." aria-label="Search transactions"></label>
-            <select class="select-control filter-select" id="typeFilter" aria-label="Filter transaction type"><option value="all">All types</option><option value="INCOME">Income</option><option value="EXPENSE">Expense</option></select>
+            <select class="select-control filter-select" id="typeFilter" aria-label="Filter transaction type">
+              <option value="all">All types</option>
+              <option value="INCOME">Income</option>
+              <option value="EXPENSE">Expense</option>
+              <option value="TRANSFER">Transfer</option>
+            </select>
           </div>
         </div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th class="amount-head">AMOUNT</th><th></th></tr></thead>
+            <thead><tr><th>TRANSACTION</th><th>ACCOUNT</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th class="amount-head">AMOUNT</th><th></th></tr></thead>
             <tbody id="transactionRows"></tbody>
           </table>
           <div class="empty-state hidden" id="emptyState"><span>⌕</span><strong>No transactions found</strong><p>Try changing your search or filter.</p></div>
         </div>
-        <div class="table-footer"><span id="transactionCount">Showing 5 transactions</span><span class="sample-label"><i></i> Sample data · Stored in this browser</span></div>
+        <div class="table-footer"><span id="transactionCount">Showing 0 transactions</span><span class="sample-label" id="storage-label"><i></i> Synced with Moneta Cloud</span></div>
       </section>
 
-      <footer class="page-footer"><span>© 2026 Moneta Finance</span><span>Built with JavaScript <b>✦</b> Ready for Java API integration</span></footer>
+      <footer class="page-footer"><span>© 2026 Moneta Finance</span><span>Cloud-synced <b>✦</b> Offline-ready</span></footer>
     </main>
+
+    <!-- Mobile Bottom Navigation Bar (< 768px) -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="mobile-nav-item active" data-mobile-nav="overview">
+        <span class="mobile-nav-icon">▦</span>
+        <span>Overview</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="wallets">
+        <span class="mobile-nav-icon">◫</span>
+        <span>Wallets</span>
+      </button>
+      <button type="button" class="mobile-nav-item mobile-nav-add" data-mobile-nav="add" id="mobile-add-btn" aria-label="Add transaction">
+        <span class="mobile-nav-plus">＋</span>
+        <span>Add</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="history">
+        <span class="mobile-nav-icon">↕</span>
+        <span>History</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="themes" id="mobile-themes-btn">
+        <span class="mobile-nav-icon">◐</span>
+        <span>Themes</span>
+      </button>
+    </nav>
   </div>
 
+  <!-- Add Transaction Modal -->
   <div class="modal-backdrop hidden" id="modalBackdrop" role="presentation">
     <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
       <div class="modal-heading"><div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div><button class="icon-button close-button" id="closeModal" aria-label="Close">×</button></div>
       <form id="transactionForm">
-        <div class="type-toggle" role="group" aria-label="Transaction type">
+        <div class="type-toggle three-way" role="group" aria-label="Transaction type">
           <button type="button" class="type-option active" data-type="EXPENSE">↗ Expense</button>
           <button type="button" class="type-option" data-type="INCOME">↙ Income</button>
+          <button type="button" class="type-option" data-type="TRANSFER">⇄ Transfer</button>
         </div>
         <input type="hidden" id="transactionType" value="EXPENSE">
+
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="tx-account">Account</label>
+            <select class="form-input" id="tx-account" required></select>
+          </div>
+          <div class="hidden" id="tx-to-account-group">
+            <label class="form-label" for="tx-to-account">To Account</label>
+            <select class="form-input" id="tx-to-account"></select>
+          </div>
+        </div>
+
         <label class="form-label" for="transactionTitle">Description</label>
         <input class="form-input" id="transactionTitle" type="text" placeholder="e.g. Grocery shopping" maxlength="60" required>
         <div class="form-row">
           <div><label class="form-label" for="transactionAmount">Amount (₹)</label><input class="form-input" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
           <div><label class="form-label" for="transactionDate">Date</label><input class="form-input" id="transactionDate" type="date" required></div>
         </div>
-        <label class="form-label" for="transactionCategory">Category</label>
-        <select class="form-input" id="transactionCategory" required></select>
+        <div id="tx-category-group">
+          <label class="form-label" for="transactionCategory">Category</label>
+          <select class="form-input" id="transactionCategory" required></select>
+        </div>
         <p class="form-error hidden" id="formError" role="alert"></p>
         <div class="modal-actions"><button type="button" class="secondary-button" id="cancelModal">Cancel</button><button type="submit" class="primary-button">Save transaction <span>→</span></button></div>
       </form>
     </section>
   </div>
+
+  <!-- Manage Wallets Modal -->
+  <div class="modal-backdrop hidden" id="wallet-modal" role="presentation">
+    <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+      <div class="modal-heading">
+        <div><p class="eyebrow">ACCOUNTS &amp; SUB-WALLETS</p><h2 id="walletModalTitle">Manage wallets</h2></div>
+        <button class="icon-button close-button" id="close-wallet-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="wallet-list" id="wallet-list"></div>
+
+      <form id="wallet-form" class="wallet-form">
+        <input type="hidden" id="wallet-id" value="">
+        <div class="wallet-form-head">
+          <strong id="wallet-form-title">Create new wallet</strong>
+          <button type="button" class="text-button hidden" id="wallet-reset-btn">Cancel edit</button>
+        </div>
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="wallet-name">Wallet Name</label>
+            <input class="form-input" id="wallet-name" type="text" placeholder="e.g. HDFC Bank, Metro Card" maxlength="80" required>
+          </div>
+          <div>
+            <label class="form-label" for="wallet-type">Type</label>
+            <select class="form-input" id="wallet-type">
+              <option value="WALLET">Wallet</option>
+              <option value="BANK">Bank</option>
+              <option value="CARD">Card</option>
+              <option value="TRANSIT">Transit</option>
+              <option value="OTHER">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="form-label">Color</label>
+        <div class="wallet-color-picker" id="wallet-color-picker" role="group" aria-label="Wallet color">
+          <button type="button" class="wallet-color-swatch active" data-color="#9be4a9" style="--swatch:#9be4a9" aria-label="Mint"></button>
+          <button type="button" class="wallet-color-swatch" data-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
+          <button type="button" class="wallet-color-swatch" data-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
+          <button type="button" class="wallet-color-swatch" data-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
+          <button type="button" class="wallet-color-swatch" data-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
+          <button type="button" class="wallet-color-swatch" data-color="#fb7185" style="--swatch:#fb7185" aria-label="Coral"></button>
+        </div>
+        <input type="hidden" id="wallet-color" value="#9be4a9">
+
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="wallet-initial-balance">Initial Balance (₹)</label>
+            <input class="form-input" id="wallet-initial-balance" type="number" step="0.01" placeholder="0.00" value="0">
+          </div>
+          <div>
+            <label class="form-label" for="wallet-threshold">Low Balance Alert (₹)</label>
+            <input class="form-input" id="wallet-threshold" type="number" min="0" step="0.01" placeholder="Optional">
+          </div>
+        </div>
+
+        <p class="form-error hidden" id="wallet-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-wallet-modal">Close</button>
+          <button type="submit" class="primary-button" id="wallet-submit-btn">Save wallet <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Edit Profile Modal -->
+  <div class="modal-backdrop hidden" id="profile-modal" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="modal-heading">
+        <div><p class="eyebrow">ACCOUNT SETTINGS</p><h2 id="profileModalTitle">Edit profile</h2></div>
+        <button class="icon-button close-button" id="close-profile-modal" aria-label="Close">×</button>
+      </div>
+      <form id="profile-form">
+        <label class="form-label" for="profile-name">Full Name</label>
+        <input class="form-input" id="profile-name" type="text" placeholder="Your full name" maxlength="100" required>
+        <p class="form-error hidden" id="profile-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-profile-modal">Cancel</button>
+          <button type="submit" class="primary-button">Save changes <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
   <div class="toast hidden" id="toast" role="status"><span>✓</span><p>Transaction added successfully</p></div>
   <script src="app.js"></script>
 </body>
