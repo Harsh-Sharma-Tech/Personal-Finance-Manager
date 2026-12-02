@@ -157,6 +157,7 @@ button,
 .wallet-card,
 .nav-link,
 .auth-tab,
+.wallet-tab,
 .type-option,
 .keypad-key {
   transition: transform 0.24s var(--spring), background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
@@ -165,6 +166,7 @@ button,
 button:active,
 .wallet-card:active,
 .auth-tab:active,
+.wallet-tab:active,
 .type-option:active,
 .keypad-key:active {
   transform: scale(0.965);
@@ -1772,7 +1774,33 @@ tbody tr:last-child td {
   margin: 10px 0 0;
 }
 
-/* Wallet Modal Two-Card Layout & Color Picker */
+/* Wallet Modal Tabbed Layout & Color Picker */
+.wallet-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--panel2);
+  border-radius: 14px;
+  padding: 4px;
+  margin-bottom: 14px;
+}
+
+.wallet-tab {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 9px 10px;
+  border-radius: 10px;
+  font: 600 12px var(--font);
+  cursor: pointer;
+}
+
+.wallet-tab.active {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: var(--specular), 0 2px 8px rgba(0, 0, 0, 0.16);
+}
+
 .wallet-cards-grid {
   display: grid;
   gap: 14px;
@@ -1804,7 +1832,7 @@ tbody tr:last-child td {
 .wallet-list {
   display: grid;
   gap: 8px;
-  max-height: 185px;
+  max-height: 280px;
   overflow-y: auto;
   padding-right: 2px;
 }

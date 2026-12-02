@@ -1277,22 +1277,52 @@ async function handleDeleteTransaction(id, isPending, triggerBtn = null) {
 }
 
 // Manage Wallets Modal
+function setWalletModalTab(tab, focusInput = false) {
+  const isForm = tab === 'form';
+  const listTab = $('wallet-tab-list');
+  const formTab = $('wallet-tab-form');
+  const listPanel = $('wallet-panel-list');
+  const formPanel = $('wallet-panel-form');
+
+  if (listTab && formTab) {
+    listTab.classList.toggle('active', !isForm);
+    formTab.classList.toggle('active', isForm);
+    listTab.setAttribute('aria-selected', String(!isForm));
+    formTab.setAttribute('aria-selected', String(isForm));
+  }
+  if (listPanel && formPanel) {
+    listPanel.classList.toggle('hidden', isForm);
+    formPanel.classList.toggle('hidden', !isForm);
+    triggerViewFade(isForm ? formPanel : listPanel);
+  }
+  if (isForm && focusInput) {
+    requestAnimationFrame(() => $('wallet-name')?.focus());
+  }
+}
+
 function openWalletModal(editWalletId = null) {
   resetWalletForm();
   renderWalletModalList();
   if (editWalletId) {
     startEditWallet(editWalletId);
+    openModalElement('wallet-modal', 'wallet-name');
+  } else {
+    setWalletModalTab('list');
+    openModalElement('wallet-modal', 'wallet-tab-list');
   }
-  openModalElement('wallet-modal', 'wallet-name');
 }
 
 function closeWalletModal() {
+  resetWalletForm();
+  setWalletModalTab('list');
   closeModalElement('wallet-modal');
 }
 
 function resetWalletForm() {
   $('wallet-id').value = '';
   $('wallet-form-title').textContent = 'Add New Wallet';
+  const formTab = $('wallet-tab-form');
+  if (formTab) formTab.textContent = 'Add New Wallet';
   $('wallet-reset-btn').classList.add('hidden');
   $('wallet-name').value = '';
   $('wallet-type').value = 'WALLET';
@@ -1344,12 +1374,15 @@ function startEditWallet(id) {
 
   $('wallet-id').value = String(acc.id);
   $('wallet-form-title').textContent = `Edit Wallet · ${acc.name}`;
+  const formTab = $('wallet-tab-form');
+  if (formTab) formTab.textContent = 'Edit Wallet';
   $('wallet-reset-btn').classList.remove('hidden');
   $('wallet-name').value = acc.name;
   $('wallet-type').value = acc.type || 'WALLET';
   $('wallet-initial-balance').value = acc.initialBalance ?? 0;
   $('wallet-threshold').value = acc.lowBalanceThreshold ?? '';
   selectWalletColor(acc.color || '#34d399');
+  setWalletModalTab('form', true);
 }
 
 async function handleWalletSubmit(event) {
@@ -1410,6 +1443,7 @@ async function handleWalletSubmit(event) {
     resetWalletForm();
     await syncAndRefresh();
     renderWalletModalList();
+    setWalletModalTab('list');
   } catch (err) {
     errEl.textContent = err.message || 'Could not save wallet.';
     errEl.classList.remove('hidden');
@@ -1800,7 +1834,25 @@ function bindEvents() {
   $('manage-wallets-btn').addEventListener('click', () => openWalletModal());
   $('close-wallet-modal').addEventListener('click', closeWalletModal);
   $('cancel-wallet-modal').addEventListener('click', closeWalletModal);
-  $('wallet-reset-btn').addEventListener('click', resetWalletForm);
+  $('close-wallet-list-btn')?.addEventListener('click', closeWalletModal);
+  $('wallet-goto-add-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    resetWalletForm();
+    setWalletModalTab('form', true);
+  });
+  $('wallet-tab-list')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setWalletModalTab('list');
+  });
+  $('wallet-tab-form')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setWalletModalTab('form', true);
+  });
+  $('wallet-reset-btn').addEventListener('click', () => {
+    triggerHaptic(8);
+    resetWalletForm();
+    setWalletModalTab('list');
+  });
   $('wallet-form').addEventListener('submit', handleWalletSubmit);
 
   $('wallet-color-picker').addEventListener('click', (e) => {
