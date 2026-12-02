@@ -1,73 +1,59 @@
 import java.util.ArrayList;
 import java.util.List;
 
-public class FinanceManager
-{
+public class FinanceManager {
     private List<Transaction> transactions;
     private int nextId = 1;
 
-    public FinanceManager()
-    {
+    public FinanceManager() {
         this.transactions = new ArrayList<>();
     }
-    public void addTransaction(Transaction t)
-    {
-        if (t == null)
-        {
+
+    public void addTransaction(Transaction t) {
+        if (t == null) {
             throw new IllegalArgumentException("Transaction cannot be null.");
+        }
+        if (t.getId() != 0) {
+            throw new IllegalArgumentException("Transaction has already been added.");
         }
         t.setId(nextId++);
         transactions.add(t);
     }
 
-    public List<Transaction> getTransactions()
-    {
+    public List<Transaction> getTransactions() {
         return new ArrayList<>(transactions);
     }
 
-    public boolean deleteTransaction(int id)
-    {
+    public boolean deleteTransaction(int id) {
         return transactions.removeIf(t -> t.getId() == id);
     }
 
-    public void showTransactions()
-    {
-        for (Transaction t : transactions)
-        {
+    public void showTransactions() {
+        for (Transaction t : transactions) {
             t.displayTransaction();
             System.out.println();
         }
     }
 
-    public double calculateIncome()
-    {
-        double income = 0;
-        for (Transaction t : transactions)
-        {
-            if (t.getType() == TransactionType.INCOME)
-            {
-                income += t.getAmount();
+    private double calculateTotalByType(TransactionType type) {
+        double total = 0;
+        for (Transaction t : transactions) {
+            if (t.getType() == type) {
+                total += t.getAmount();
             }
         }
-        return income;
+        return total;
     }
 
-    public double calculateExpense()
-    {
-        double expense = 0;
-        for (Transaction t : transactions)
-        {
-            if (t.getType() == TransactionType.EXPENSE)
-            {
-                expense += t.getAmount();
-            }
-        }
-        return expense;
+    public double calculateIncome() {
+        return calculateTotalByType(TransactionType.INCOME);
     }
 
-    public double calculateBalance()
-    {
-        double balance = this.calculateIncome()-this.calculateExpense();
-        return balance;
+    public double calculateExpense() {
+        return calculateTotalByType(TransactionType.EXPENSE);
+    }
+
+    public double calculateBalance() {
+        return this.calculateIncome() - this.calculateExpense();
     }
 }
