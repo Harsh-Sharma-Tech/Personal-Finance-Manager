@@ -760,22 +760,73 @@ button[aria-busy="true"] {
   margin: 0;
 }
 
+.wallet-strip-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wallet-scroll-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 0.5px solid var(--border);
+  background: var(--panel2);
+  color: var(--text);
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wallet-scroll-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .wallet-strip {
   display: flex;
+  flex-wrap: nowrap;
   gap: 14px;
   overflow-x: auto;
-  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scroll-snap-type: x proximity;
   scroll-padding-inline: 12px;
   padding-block: 16px;
   padding-inline: 12px;
   margin-block: -12px;
   margin-inline: -12px;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.wallet-strip:hover {
+  scrollbar-color: var(--border) transparent;
 }
 
 .wallet-strip::-webkit-scrollbar {
-  display: none;
+  height: 5px;
+}
+
+.wallet-strip::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.wallet-strip::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.wallet-strip:hover::-webkit-scrollbar-thumb {
+  background: var(--border);
+}
+
+.wallet-strip.is-dragging {
+  scroll-behavior: auto;
+  scroll-snap-type: none;
+  cursor: grabbing;
+  user-select: none;
 }
 
 .wallet-card {

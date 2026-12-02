@@ -145,7 +145,11 @@
       <section class="wallet-strip-section" id="wallets" aria-label="Wallets and accounts">
         <div class="wallet-strip-header">
           <span class="side-label">WALLETS &amp; ACCOUNTS</span>
-          <button type="button" class="text-button" id="manage-wallets-btn">＋ Wallets</button>
+          <div class="wallet-strip-controls">
+            <button type="button" class="wallet-scroll-btn" id="wallet-scroll-left" aria-label="Scroll wallets left" title="Scroll left">‹</button>
+            <button type="button" class="wallet-scroll-btn" id="wallet-scroll-right" aria-label="Scroll wallets right" title="Scroll right">›</button>
+            <button type="button" class="text-button" id="manage-wallets-btn">＋ Wallets</button>
+          </div>
         </div>
         <div class="wallet-strip" id="wallet-strip">
           <button type="button" class="wallet-card all-card active" data-account-id="all">

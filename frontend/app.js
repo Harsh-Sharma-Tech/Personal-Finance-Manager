@@ -791,6 +791,31 @@ function renderWalletStrip(accounts) {
   `;
 
   strip.innerHTML = html;
+  requestAnimationFrame(updateWalletScrollButtons);
+}
+
+function updateWalletScrollButtons() {
+  const strip = $('wallet-strip');
+  const leftBtn = $('wallet-scroll-left');
+  const rightBtn = $('wallet-scroll-right');
+  if (!strip || !leftBtn || !rightBtn) return;
+
+  const canScroll = strip.scrollWidth > strip.clientWidth + 2;
+  leftBtn.classList.toggle('hidden', !canScroll);
+  rightBtn.classList.toggle('hidden', !canScroll);
+  if (!canScroll) return;
+
+  leftBtn.disabled = strip.scrollLeft <= 2;
+  rightBtn.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2;
+}
+
+function scrollWalletCardIntoView(accountId) {
+  const strip = $('wallet-strip');
+  if (!strip) return;
+  const target = strip.querySelector(`.wallet-card[data-account-id="${CSS.escape(String(accountId))}"]`);
+  if (target) {
+    target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+  }
 }
 
 function renderSummary(accounts, scopedTxns) {
@@ -1435,6 +1460,7 @@ async function handleWalletSubmit(event) {
   };
 
   try {
+    let createdAccount = null;
     if (editId) {
       await apiRequest(`/api/accounts/${editId}`, {
         method: 'PUT',
@@ -1442,7 +1468,7 @@ async function handleWalletSubmit(event) {
       });
       showToast('Wallet updated');
     } else {
-      await apiRequest('/api/accounts', {
+      createdAccount = await apiRequest('/api/accounts', {
         method: 'POST',
         body: JSON.stringify(payload)
       });
@@ -1453,6 +1479,9 @@ async function handleWalletSubmit(event) {
     await syncAndRefresh();
     renderWalletModalList();
     setWalletModalTab('list');
+    if (createdAccount?.id) {
+      requestAnimationFrame(() => scrollWalletCardIntoView(createdAccount.id));
+    }
   } catch (err) {
     errEl.textContent = err.message || 'Could not save wallet.';
     errEl.classList.remove('hidden');
@@ -1961,9 +1990,65 @@ function bindEvents() {
     const rawId = card.dataset.accountId;
     state.selectedAccountId = rawId === 'all' ? 'all' : Number(rawId);
     renderAll();
+    requestAnimationFrame(() => scrollWalletCardIntoView(rawId));
   };
 
-  $('wallet-strip').addEventListener('click', (e) => {
+  const walletStrip = $('wallet-strip');
+  let isDraggingStrip = false;
+  let dragMoved = false;
+  let dragStartX = 0;
+  let dragStartScrollLeft = 0;
+
+  walletStrip.addEventListener('mousedown', (e) => {
+    if (e.button !== 0 || e.target.closest('button')) return;
+    isDraggingStrip = true;
+    dragMoved = false;
+    dragStartX = e.pageX;
+    dragStartScrollLeft = walletStrip.scrollLeft;
+    walletStrip.classList.add('is-dragging');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isDraggingStrip) return;
+    const dx = e.pageX - dragStartX;
+    if (Math.abs(dx) > 4) dragMoved = true;
+    walletStrip.scrollLeft = dragStartScrollLeft - dx;
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isDraggingStrip) return;
+    isDraggingStrip = false;
+    walletStrip.classList.remove('is-dragging');
+    setTimeout(() => { dragMoved = false; }, 0);
+  });
+
+  walletStrip.addEventListener('wheel', (e) => {
+    if (walletStrip.scrollWidth <= walletStrip.clientWidth + 2) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      walletStrip.scrollLeft += e.deltaY;
+    }
+  }, { passive: false });
+
+  walletStrip.addEventListener('scroll', updateWalletScrollButtons, { passive: true });
+  window.addEventListener('resize', updateWalletScrollButtons, { passive: true });
+
+  $('wallet-scroll-left')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    walletStrip.scrollBy({ left: -480, behavior: 'smooth' });
+  });
+
+  $('wallet-scroll-right')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    walletStrip.scrollBy({ left: 480, behavior: 'smooth' });
+  });
+
+  walletStrip.addEventListener('click', (e) => {
+    if (dragMoved) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const quickEditBtn = e.target.closest('[data-quick-edit-wallet]');
     if (quickEditBtn) {
       e.stopPropagation();
