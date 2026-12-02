@@ -75,6 +75,12 @@ const state = {
   authMode: 'login',
   isSyncing: false,
   pendingResync: false,
+  isSavingWallet: false,
+  isDeletingWallet: false,
+  isSavingTransaction: false,
+  isDeletingTransaction: false,
+  isSavingProfile: false,
+  isAuthenticating: false,
   isOffline: !navigator.onLine,
   theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
   accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
@@ -86,6 +92,18 @@ const state = {
 
 function $(id) {
   return document.getElementById(id);
+}
+
+function setButtonBusy(btn, busy, busyHtml, idleHtml) {
+  if (!btn) return;
+  btn.disabled = busy;
+  if (busy) {
+    btn.setAttribute('aria-busy', 'true');
+    if (busyHtml !== undefined) btn.innerHTML = busyHtml;
+  } else {
+    btn.removeAttribute('aria-busy');
+    if (idleHtml !== undefined) btn.innerHTML = idleHtml;
+  }
 }
 
 function triggerHaptic(ms = 8) {
@@ -411,6 +429,7 @@ function setAuthMode(mode) {
 
 async function handleAuthSubmit(event) {
   event.preventDefault();
+  if (state.isAuthenticating) return;
   const errEl = $('auth-error');
   errEl.classList.add('hidden');
 
@@ -430,8 +449,10 @@ async function handleAuthSubmit(event) {
   }
 
   const submitBtn = $('auth-submit');
-  submitBtn.disabled = true;
-  submitBtn.querySelector('span').textContent = state.authMode === 'register' ? 'Creating...' : 'Signing in...';
+  const idleLabel = state.authMode === 'register' ? '<span>Create account</span>' : '<span>Sign in</span>';
+  const busyLabel = `<span class="btn-spinner" aria-hidden="true"></span> <span>${state.authMode === 'register' ? 'Creating...' : 'Signing in...'}</span>`;
+  state.isAuthenticating = true;
+  setButtonBusy(submitBtn, true, busyLabel);
 
   try {
     const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
@@ -460,8 +481,8 @@ async function handleAuthSubmit(event) {
     errEl.textContent = err.message || 'Authentication failed.';
     errEl.classList.remove('hidden');
   } finally {
-    submitBtn.disabled = false;
-    submitBtn.querySelector('span').textContent = state.authMode === 'register' ? 'Create account' : 'Sign in';
+    state.isAuthenticating = false;
+    setButtonBusy(submitBtn, false, '', idleLabel);
   }
 }
 
@@ -1148,6 +1169,7 @@ function closeTransactionModal() {
 
 async function handleTransactionSubmit(event) {
   event.preventDefault();
+  if (state.isSavingTransaction) return;
   triggerHaptic(10);
   const errEl = $('formError');
   errEl.classList.add('hidden');
@@ -1181,38 +1203,48 @@ async function handleTransactionSubmit(event) {
     }
   }
 
-  const newTxn = {
-    accountId,
-    toAccountId,
-    amount,
-    description,
-    type,
-    category,
-    date,
-    clientTxnId: generateClientTxnId()
-  };
+  const submitBtn = $('tx-submit-btn');
+  state.isSavingTransaction = true;
+  setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Saving...');
 
-  state.pendingTxns.unshift(newTxn);
-  deduplicatePendingQueue();
+  try {
+    const newTxn = {
+      accountId,
+      toAccountId,
+      amount,
+      description,
+      type,
+      category,
+      date,
+      clientTxnId: generateClientTxnId()
+    };
 
-  if (state.user) {
-    state.user.lastUsedAccountId = accountId;
-    writeJson(STORAGE_KEYS.user, state.user);
-  }
+    state.pendingTxns.unshift(newTxn);
+    deduplicatePendingQueue();
 
-  closeTransactionModal();
-  renderAll();
+    if (state.user) {
+      state.user.lastUsedAccountId = accountId;
+      writeJson(STORAGE_KEYS.user, state.user);
+    }
 
-  if (navigator.onLine) {
-    await syncAndRefresh();
-    showToast('Transaction saved & synced');
-  } else {
-    updateSyncBadge();
-    showToast('Saved offline · will sync when online');
+    closeTransactionModal();
+    renderAll();
+
+    if (navigator.onLine) {
+      await syncAndRefresh();
+      showToast('Transaction saved & synced');
+    } else {
+      updateSyncBadge();
+      showToast('Saved offline · will sync when online');
+    }
+  } finally {
+    state.isSavingTransaction = false;
+    setButtonBusy(submitBtn, false, '', 'Save transaction <span>→</span>');
   }
 }
 
-async function handleDeleteTransaction(id, isPending) {
+async function handleDeleteTransaction(id, isPending, triggerBtn = null) {
+  if (state.isDeletingTransaction) return;
   triggerHaptic(8);
   if (isPending) {
     state.pendingTxns = state.pendingTxns.filter((t) => t.clientTxnId !== id);
@@ -1227,6 +1259,8 @@ async function handleDeleteTransaction(id, isPending) {
     return;
   }
 
+  state.isDeletingTransaction = true;
+  setButtonBusy(triggerBtn, true, '…');
   try {
     await apiRequest(`/api/transactions/${id}`, { method: 'DELETE' });
     state.transactions = state.transactions.filter((t) => String(t.id) !== String(id));
@@ -1235,6 +1269,9 @@ async function handleDeleteTransaction(id, isPending) {
     showToast('Transaction deleted');
   } catch (err) {
     showToast(err.message || 'Failed to delete transaction.');
+  } finally {
+    state.isDeletingTransaction = false;
+    setButtonBusy(triggerBtn, false, '', '×');
   }
 }
 
@@ -1312,6 +1349,7 @@ function startEditWallet(id) {
 
 async function handleWalletSubmit(event) {
   event.preventDefault();
+  if (state.isSavingWallet) return;
   triggerHaptic(10);
   const errEl = $('wallet-form-error');
   errEl.classList.add('hidden');
@@ -1337,7 +1375,8 @@ async function handleWalletSubmit(event) {
   }
 
   const submitBtn = $('wallet-submit-btn');
-  submitBtn.disabled = true;
+  state.isSavingWallet = true;
+  setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Saving...');
 
   const payload = {
     name,
@@ -1370,11 +1409,13 @@ async function handleWalletSubmit(event) {
     errEl.textContent = err.message || 'Could not save wallet.';
     errEl.classList.remove('hidden');
   } finally {
-    submitBtn.disabled = false;
+    state.isSavingWallet = false;
+    setButtonBusy(submitBtn, false, '', 'Save wallet <span>→</span>');
   }
 }
 
-async function handleDeleteWallet(id) {
+async function handleDeleteWallet(id, triggerBtn = null) {
+  if (state.isDeletingWallet) return;
   triggerHaptic(10);
   const errEl = $('wallet-form-error');
   errEl.classList.add('hidden');
@@ -1385,6 +1426,8 @@ async function handleDeleteWallet(id) {
     return;
   }
 
+  state.isDeletingWallet = true;
+  setButtonBusy(triggerBtn, true, 'Deleting...');
   try {
     await apiRequest(`/api/accounts/${id}`, { method: 'DELETE' });
     if (Number(state.selectedAccountId) === Number(id)) {
@@ -1396,6 +1439,9 @@ async function handleDeleteWallet(id) {
   } catch (err) {
     errEl.textContent = err.message || 'Could not delete wallet.';
     errEl.classList.remove('hidden');
+  } finally {
+    state.isDeletingWallet = false;
+    setButtonBusy(triggerBtn, false, '', 'Delete');
   }
 }
 
@@ -1539,6 +1585,7 @@ function closeProfileModal() {
 
 async function handleProfileSubmit(event) {
   event.preventDefault();
+  if (state.isSavingProfile) return;
   triggerHaptic(8);
   const errEl = $('profile-form-error');
   errEl.classList.add('hidden');
@@ -1556,6 +1603,9 @@ async function handleProfileSubmit(event) {
     return;
   }
 
+  const submitBtn = $('profile-form')?.querySelector('button[type="submit"]');
+  state.isSavingProfile = true;
+  setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Saving...');
   try {
     const updated = await apiRequest('/api/users/me', {
       method: 'PUT',
@@ -1569,6 +1619,9 @@ async function handleProfileSubmit(event) {
   } catch (err) {
     errEl.textContent = err.message || 'Could not update profile.';
     errEl.classList.remove('hidden');
+  } finally {
+    state.isSavingProfile = false;
+    setButtonBusy(submitBtn, false, '', 'Save changes <span>→</span>');
   }
 }
 
@@ -1741,7 +1794,7 @@ function bindEvents() {
     }
     const delBtn = e.target.closest('[data-delete-wallet]');
     if (delBtn) {
-      handleDeleteWallet(delBtn.dataset.deleteWallet);
+      handleDeleteWallet(delBtn.dataset.deleteWallet, delBtn);
     }
   });
 
@@ -1822,7 +1875,7 @@ function bindEvents() {
   $('transactionRows').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-tx]');
     if (!delBtn) return;
-    handleDeleteTransaction(delBtn.dataset.deleteTx, delBtn.dataset.pending === '1');
+    handleDeleteTransaction(delBtn.dataset.deleteTx, delBtn.dataset.pending === '1', delBtn);
   });
 
   $('mobile-bottom-nav').addEventListener('click', (e) => {
