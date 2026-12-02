@@ -1,15 +1,17 @@
+package com.moneta.backend;
+
 import java.util.ArrayList;
 import java.util.List;
 
 public class FinanceManager {
-    private List<Transaction> transactions;
+    private final List<Transaction> transactions;
     private int nextId = 1;
 
     public FinanceManager() {
         this.transactions = new ArrayList<>();
     }
 
-    public void addTransaction(Transaction t) {
+    public synchronized void addTransaction(Transaction t) {
         if (t == null) {
             throw new IllegalArgumentException("Transaction cannot be null.");
         }
@@ -20,22 +22,22 @@ public class FinanceManager {
         transactions.add(t);
     }
 
-    public List<Transaction> getTransactions() {
+    public synchronized List<Transaction> getTransactions() {
         return new ArrayList<>(transactions);
     }
 
-    public boolean deleteTransaction(int id) {
+    public synchronized boolean deleteTransaction(int id) {
         return transactions.removeIf(t -> t.getId() == id);
     }
 
-    public void showTransactions() {
+    public synchronized void showTransactions() {
         for (Transaction t : transactions) {
             t.displayTransaction();
             System.out.println();
         }
     }
 
-    private double calculateTotalByType(TransactionType type) {
+    private synchronized double calculateTotalByType(TransactionType type) {
         double total = 0;
         for (Transaction t : transactions) {
             if (t.getType() == type) {
@@ -57,3 +59,4 @@ public class FinanceManager {
         return this.calculateIncome() - this.calculateExpense();
     }
 }
+

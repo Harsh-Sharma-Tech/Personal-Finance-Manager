@@ -7,7 +7,9 @@
  */
 
 const STORAGE_KEY = "moneta.transactions.v1";
-const API_BASE_URL = "http://localhost:8080/api"; // Future Java REST API base URL.
+// Set USE_REMOTE_API = true and replace API_BASE_URL with your Render URL once deployed.
+const USE_REMOTE_API = false;
+const API_BASE_URL = "http://localhost:8080/api";
 
 const CATEGORY_META = {
   Food: { color: "#79d98e", icon: "☕" },
@@ -27,11 +29,16 @@ const sampleTransactions = [
   { id: "seed-5", description: "Transport", amount: 300, type: "EXPENSE", category: "Transport", date: "2026-09-17" }
 ];
 
-// API adapter: local implementation today; REST implementation can replace it later.
+// API adapter: localStorage when USE_REMOTE_API is false; Spring Boot REST API when true.
 const FinanceApi = {
   _items: null,
 
   async getTransactions() {
+    if (USE_REMOTE_API) {
+      const response = await fetch(`${API_BASE_URL}/transactions`);
+      if (!response.ok) throw new Error("Could not load transactions");
+      return response.json();
+    }
     if (this._items !== null) {
       return [...this._items];
     }
@@ -51,6 +58,18 @@ const FinanceApi = {
   },
 
   async createTransaction(transaction) {
+    if (USE_REMOTE_API) {
+      const response = await fetch(`${API_BASE_URL}/transactions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(transaction)
+      });
+      if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || "Could not save transaction");
+      }
+      return response.json();
+    }
     if (this._items === null) {
       await this.getTransactions();
     }
@@ -61,28 +80,19 @@ const FinanceApi = {
   },
 
   async deleteTransaction(id) {
+    if (USE_REMOTE_API) {
+      const response = await fetch(`${API_BASE_URL}/transactions/${encodeURIComponent(id)}`, {
+        method: "DELETE"
+      });
+      if (!response.ok) throw new Error("Could not delete transaction");
+      return;
+    }
     if (this._items === null) {
       await this.getTransactions();
     }
     this._items = this._items.filter((item) => String(item.id) !== String(id));
     localStorage.setItem(STORAGE_KEY, JSON.stringify(this._items));
-  },
-
-  // Future examples:
-  // async getTransactions() {
-  //   const response = await fetch(`${API_BASE_URL}/transactions`);
-  //   if (!response.ok) throw new Error("Could not load transactions");
-  //   return response.json();
-  // },
-  // async createTransaction(transaction) {
-  //   const response = await fetch(`${API_BASE_URL}/transactions`, {
-  //     method: "POST",
-  //     headers: { "Content-Type": "application/json" },
-  //     body: JSON.stringify(transaction)
-  //   });
-  //   if (!response.ok) throw new Error("Could not save transaction");
-  //   return response.json();
-  // }
+  }
 };
 
 let transactions = [];
