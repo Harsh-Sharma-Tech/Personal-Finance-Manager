@@ -170,6 +170,21 @@ button:active,
   transform: scale(0.965);
 }
 
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.icon-button.is-syncing {
+  animation: syncSpin 0.9s linear infinite;
+  color: var(--accent);
+}
+
+@keyframes syncSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* Auth Screen */
 .auth-view {
   min-height: 100vh;

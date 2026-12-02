@@ -36,35 +36,53 @@ const INCOME_CATEGORIES = [
 
 const DONUT_COLORS = ['#30d158', '#ff9f0a', '#0a84ff', '#bf5af2', '#32ade6', '#ffd60a'];
 
-const state = {
-  token: localStorage.getItem(STORAGE_KEYS.token) || null,
-  user: readJson(STORAGE_KEYS.user, null),
-  accounts: readJson(STORAGE_KEYS.accounts, []),
-  transactions: readJson(STORAGE_KEYS.transactions, []),
-  pendingTxns: readJson(STORAGE_KEYS.pendingTxns, []),
-  selectedAccountId: 'all',
-  authMode: 'login',
-  isSyncing: false,
-  isOffline: !navigator.onLine,
-  theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
-  accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
-  customCategories: readJson(STORAGE_KEYS.customCategories, []),
-  sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
-  keypadValue: ''
-};
-
 function readJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return parsed ?? fallback;
   } catch {
     return fallback;
   }
 }
 
-function writeJson(key, value) {
-  localStorage.setItem(key, JSON.stringify(value));
+function readArrayJson(key) {
+  const parsed = readJson(key, []);
+  return Array.isArray(parsed) ? parsed : [];
 }
+
+function readObjectJson(key) {
+  const parsed = readJson(key, null);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+}
+
+function writeJson(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Ignore storage quota / private mode errors without crashing UI
+  }
+}
+
+const state = {
+  token: localStorage.getItem(STORAGE_KEYS.token) || null,
+  user: readObjectJson(STORAGE_KEYS.user),
+  accounts: readArrayJson(STORAGE_KEYS.accounts),
+  transactions: readArrayJson(STORAGE_KEYS.transactions),
+  pendingTxns: readArrayJson(STORAGE_KEYS.pendingTxns),
+  selectedAccountId: 'all',
+  authMode: 'login',
+  isSyncing: false,
+  pendingResync: false,
+  isOffline: !navigator.onLine,
+  theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
+  accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
+  customCategories: readArrayJson(STORAGE_KEYS.customCategories),
+  sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
+  keypadValue: '',
+  lastFocusedEl: null
+};
 
 function $(id) {
   return document.getElementById(id);
@@ -78,6 +96,14 @@ function triggerHaptic(ms = 8) {
       // Ignore on unsupported browsers
     }
   }
+}
+
+function sanitizeColor(color, fallback = '#30d158') {
+  if (typeof color !== 'string') return fallback;
+  const trimmed = color.trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(trimmed)) return trimmed;
+  if (/^rgb\(\s*\d{1,3}\s*,\s*\d{1,3}\s*,\s*\d{1,3}\s*\)$/.test(trimmed)) return trimmed;
+  return fallback;
 }
 
 function animateValue(el, start, end, duration = 320, formatter = formatCurrency) {
@@ -111,15 +137,42 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
   el._rafId = requestAnimationFrame(step);
 }
 
+function getOpenModalBackdrop() {
+  const ids = ['modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  for (const id of ids) {
+    const el = $(id);
+    if (el && !el.classList.contains('hidden')) return el;
+  }
+  return null;
+}
+
 function updateSheetBackdropState() {
   const shell = $('app-shell');
   if (!shell) return;
-  const anyOpen =
-    !$('modalBackdrop')?.classList.contains('hidden') ||
-    !$('wallet-modal')?.classList.contains('hidden') ||
-    !$('category-modal')?.classList.contains('hidden') ||
-    !$('profile-modal')?.classList.contains('hidden');
-  shell.classList.toggle('sheet-open', anyOpen);
+  shell.classList.toggle('sheet-open', Boolean(getOpenModalBackdrop()));
+}
+
+function openModalElement(backdropId, focusTargetId) {
+  const backdrop = $(backdropId);
+  if (!backdrop) return;
+  state.lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  backdrop.classList.remove('hidden');
+  updateSheetBackdropState();
+  requestAnimationFrame(() => {
+    const target = focusTargetId ? $(focusTargetId) : backdrop.querySelector('button, input, select');
+    target?.focus();
+  });
+}
+
+function closeModalElement(backdropId) {
+  const backdrop = $(backdropId);
+  if (!backdrop || backdrop.classList.contains('hidden')) return;
+  backdrop.classList.add('hidden');
+  updateSheetBackdropState();
+  if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === 'function') {
+    state.lastFocusedEl.focus();
+  }
+  state.lastFocusedEl = null;
 }
 
 function triggerViewFade(el) {
@@ -231,14 +284,18 @@ async function persistThemePreference(themeMode, accentColor) {
         accentColor: state.accent
       })
     });
-    state.user = updated;
-    writeJson(STORAGE_KEYS.user, updated);
-  } catch {
-    // Keep local preference if offline or request fails
+    if (updated) {
+      state.user = updated;
+      writeJson(STORAGE_KEYS.user, updated);
+    }
+  } catch (err) {
+    if (!state.isOffline) {
+      showToast(err.message || 'Saved theme locally; cloud sync pending.');
+    }
   }
 }
 
-// API Helper
+// Standardized API Helper
 async function apiRequest(path, options = {}) {
   const headers = {
     'Content-Type': 'application/json',
@@ -248,12 +305,21 @@ async function apiRequest(path, options = {}) {
     headers.Authorization = `Bearer ${state.token}`;
   }
 
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers
+    });
+  } catch {
+    state.isOffline = true;
+    const netErr = new Error('Network error. Check your internet connection.');
+    netErr.isNetworkError = true;
+    throw netErr;
+  }
 
-  if (response.status === 401) {
+  const isAuthEndpoint = path.startsWith('/api/auth/');
+  if (response.status === 401 && !isAuthEndpoint) {
     handleUnauthorized();
     throw new Error('Session expired. Please sign in again.');
   }
@@ -273,7 +339,11 @@ async function apiRequest(path, options = {}) {
   }
 
   if (!response.ok) {
-    throw new Error((data && (data.error || data.message)) || `Request failed (${response.status})`);
+    const msg = (data && (data.error || data.message)) ||
+      (response.status === 401 ? 'Invalid email or password.' : `Request failed (${response.status})`);
+    const err = new Error(msg);
+    err.status = response.status;
+    throw err;
   }
 
   return data;
@@ -396,13 +466,36 @@ async function handleAuthSubmit(event) {
 }
 
 // Sync & Offline Queue
+function deduplicatePendingQueue() {
+  const seen = new Set();
+  const serverIds = new Set(
+    state.transactions.map((t) => t.clientTxnId).filter(Boolean)
+  );
+  const cleaned = [];
+  for (const tx of state.pendingTxns) {
+    if (!tx || typeof tx !== 'object') continue;
+    const id = tx.clientTxnId || generateClientTxnId();
+    if (seen.has(id) || serverIds.has(id)) continue;
+    seen.add(id);
+    cleaned.push({ ...tx, clientTxnId: id });
+  }
+  state.pendingTxns = cleaned;
+  writeJson(STORAGE_KEYS.pendingTxns, cleaned);
+}
+
 function updateSyncBadge() {
   const badge = $('sync-status');
   const storageLabel = $('storage-label');
+  const refreshBtn = $('refresh-sync-btn');
   if (!badge) return;
 
   const pendingCount = state.pendingTxns.length;
   const textEl = badge.querySelector('.sync-text');
+
+  if (refreshBtn) {
+    refreshBtn.classList.toggle('is-syncing', state.isSyncing);
+    refreshBtn.disabled = state.isSyncing;
+  }
 
   if (state.isSyncing) {
     badge.dataset.sync = 'syncing';
@@ -427,11 +520,17 @@ function updateSyncBadge() {
   if (storageLabel) storageLabel.innerHTML = '<i></i> Synced with Moneta Cloud';
 }
 
-async function syncAndRefresh() {
+async function syncAndRefresh(manual = false) {
   if (!state.token) return;
   if (!navigator.onLine) {
     state.isOffline = true;
     updateSyncBadge();
+    if (manual) showToast('You are offline. Changes are queued locally.');
+    return;
+  }
+
+  if (state.isSyncing) {
+    state.pendingResync = true;
     return;
   }
 
@@ -440,11 +539,13 @@ async function syncAndRefresh() {
   updateSyncBadge();
 
   try {
+    deduplicatePendingQueue();
+
     if (state.pendingTxns.length > 0) {
       const payload = state.pendingTxns.map((tx) => ({
-        accountId: tx.accountId,
-        toAccountId: tx.toAccountId || null,
-        amount: tx.amount,
+        accountId: Number(tx.accountId),
+        toAccountId: tx.toAccountId ? Number(tx.toAccountId) : null,
+        amount: Number(tx.amount),
         description: tx.description,
         type: tx.type,
         category: tx.category || null,
@@ -485,13 +586,21 @@ async function syncAndRefresh() {
     writeJson(STORAGE_KEYS.accounts, state.accounts);
     writeJson(STORAGE_KEYS.transactions, state.transactions);
     state.isOffline = false;
+    if (manual) showToast('Synced with Moneta Cloud');
   } catch (err) {
     state.isOffline = true;
-    console.warn('Sync failed, using cached data:', err.message);
+    if (manual || err.status >= 500) {
+      showToast(err.message || 'Sync failed — using cached data.');
+    }
   } finally {
     state.isSyncing = false;
     updateSyncBadge();
     renderAll();
+
+    if (state.pendingResync) {
+      state.pendingResync = false;
+      syncAndRefresh(false);
+    }
   }
 }
 
@@ -624,11 +733,11 @@ function renderWalletStrip(accounts) {
   for (const acc of accounts) {
     const isActive = Number(state.selectedAccountId) === acc.id;
     const isLow = acc.lowBalanceThreshold != null && Number(acc.currentBalance) <= Number(acc.lowBalanceThreshold);
-    const color = acc.color || '#30d158';
+    const color = sanitizeColor(acc.color, '#30d158');
     const cardGradient = `linear-gradient(135deg, ${color}24 0%, rgba(255,255,255,0.03) 50%, rgba(0,0,0,0.08) 100%)`;
 
     html += `
-      <div class="wallet-card ${isActive ? 'active' : ''}" role="button" tabindex="0" data-account-id="${acc.id}" style="--wallet-accent:${escapeHtml(color)}; background-image:${escapeHtml(cardGradient)}">
+      <div class="wallet-card ${isActive ? 'active' : ''}" role="button" tabindex="0" aria-pressed="${isActive}" data-account-id="${acc.id}" style="--wallet-accent:${color}; background-image:${cardGradient}">
         <div class="wallet-card-top">
           <span class="wallet-badge">${escapeHtml(acc.type || 'WALLET')}</span>
           <div style="display:flex;align-items:center;gap:6px;">
@@ -761,7 +870,7 @@ function renderBarChart(scopedTxns) {
           : labelDate.toLocaleDateString('en-US', { month: 'short' });
 
         return `
-          <div class="bar-group" title="${label}: Income ${formatCurrency(income)} · Expenses ${formatCurrency(expense)}">
+          <div class="bar-group" title="${escapeHtml(label)}: Income ${formatCurrency(income)} · Expenses ${formatCurrency(expense)}">
             <div class="bar income" style="height:${incH}%"></div>
             <div class="bar expense" style="height:${expH}%"></div>
             <span class="bar-label">${escapeHtml(label)}</span>
@@ -810,7 +919,7 @@ function renderDonutChart(scopedTxns) {
     const pct = (val / totalSpent) * 100;
     const start = accPct;
     accPct += pct;
-    const color = customColorMap.get(cat) || DONUT_COLORS[idx % DONUT_COLORS.length];
+    const color = sanitizeColor(customColorMap.get(cat), DONUT_COLORS[idx % DONUT_COLORS.length]);
     return { cat, val, pct, color, stop: `${color} ${start.toFixed(1)}% ${accPct.toFixed(1)}%` };
   });
 
@@ -867,15 +976,15 @@ function renderTransactionsTable(scopedTxns) {
       <tr>
         <td>
           <div class="transaction-name">
-            <span class="transaction-icon ${typeLower}">${icon}</span>
+            <span class="transaction-icon ${escapeHtml(typeLower)}">${icon}</span>
             <span>${escapeHtml(tx.description)}${tx.isPending ? ' <em class="muted">(pending)</em>' : ''}</span>
           </div>
         </td>
         <td>${escapeHtml(accountLabel)}</td>
         <td><span class="category-pill">${escapeHtml(tx.category || 'General')}</span></td>
         <td>${escapeHtml(formatDate(tx.date))}</td>
-        <td><span class="type-label ${typeLower}">${escapeHtml(tx.type)}</span></td>
-        <td class="amount-cell ${typeLower}">${sign}${formatCurrency(tx.amount)}</td>
+        <td><span class="type-label ${escapeHtml(typeLower)}">${escapeHtml(tx.type)}</span></td>
+        <td class="amount-cell ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</td>
         <td>
           <button type="button" class="row-menu" data-delete-tx="${escapeHtml(String(tx.id))}" data-pending="${tx.isPending ? '1' : '0'}" title="Delete transaction" aria-label="Delete transaction">×</button>
         </td>
@@ -1030,13 +1139,11 @@ function openTransactionModal() {
 
   populateTransactionAccounts(defaultAccountId);
   setTransactionType('EXPENSE');
-  $('modalBackdrop').classList.remove('hidden');
-  updateSheetBackdropState();
+  openModalElement('modalBackdrop', 'tx-amount-display');
 }
 
 function closeTransactionModal() {
-  $('modalBackdrop').classList.add('hidden');
-  updateSheetBackdropState();
+  closeModalElement('modalBackdrop');
 }
 
 async function handleTransactionSubmit(event) {
@@ -1054,9 +1161,10 @@ async function handleTransactionSubmit(event) {
   const rawDescription = $('transactionTitle').value.trim();
   const description = rawDescription || category || 'Transaction';
 
-  if (!accountId || !amount || amount <= 0 || !date) {
-    errEl.textContent = 'Please enter a valid amount and date.';
+  if (!accountId || !Number.isFinite(amount) || amount <= 0 || !date) {
+    errEl.textContent = 'Please tap the amount to enter a value greater than 0.';
     errEl.classList.remove('hidden');
+    toggleKeypad(true);
     return;
   }
 
@@ -1085,7 +1193,7 @@ async function handleTransactionSubmit(event) {
   };
 
   state.pendingTxns.unshift(newTxn);
-  writeJson(STORAGE_KEYS.pendingTxns, state.pendingTxns);
+  deduplicatePendingQueue();
 
   if (state.user) {
     state.user.lastUsedAccountId = accountId;
@@ -1137,13 +1245,11 @@ function openWalletModal(editWalletId = null) {
   if (editWalletId) {
     startEditWallet(editWalletId);
   }
-  $('wallet-modal').classList.remove('hidden');
-  updateSheetBackdropState();
+  openModalElement('wallet-modal', 'wallet-name');
 }
 
 function closeWalletModal() {
-  $('wallet-modal').classList.add('hidden');
-  updateSheetBackdropState();
+  closeModalElement('wallet-modal');
 }
 
 function resetWalletForm() {
@@ -1159,9 +1265,10 @@ function resetWalletForm() {
 }
 
 function selectWalletColor(color) {
-  $('wallet-color').value = color;
+  const safe = sanitizeColor(color, '#34d399');
+  $('wallet-color').value = safe;
   document.querySelectorAll('.wallet-color-swatch').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.color.toLowerCase() === color.toLowerCase());
+    btn.classList.toggle('active', btn.dataset.color.toLowerCase() === safe.toLowerCase());
   });
 }
 
@@ -1176,7 +1283,7 @@ function renderWalletModalList() {
   }
 
   container.innerHTML = accounts.map((acc) => `
-    <div class="wallet-list-item" style="--wallet-accent:${escapeHtml(acc.color || '#30d158')}">
+    <div class="wallet-list-item" style="--wallet-accent:${sanitizeColor(acc.color, '#30d158')}">
       <div class="wallet-list-info">
         <strong>${escapeHtml(acc.name)}</strong>
         <span>${escapeHtml(acc.type)} · ${formatCurrency(acc.currentBalance)}</span>
@@ -1218,7 +1325,7 @@ async function handleWalletSubmit(event) {
   const editId = $('wallet-id').value;
   const name = $('wallet-name').value.trim();
   const type = $('wallet-type').value;
-  const color = $('wallet-color').value || '#34d399';
+  const color = sanitizeColor($('wallet-color').value, '#34d399');
   const initialBalance = Number($('wallet-initial-balance').value || 0);
   const thresholdRaw = $('wallet-threshold').value;
   const lowBalanceThreshold = thresholdRaw !== '' ? Number(thresholdRaw) : null;
@@ -1228,6 +1335,9 @@ async function handleWalletSubmit(event) {
     errEl.classList.remove('hidden');
     return;
   }
+
+  const submitBtn = $('wallet-submit-btn');
+  submitBtn.disabled = true;
 
   const payload = {
     name,
@@ -1259,6 +1369,8 @@ async function handleWalletSubmit(event) {
   } catch (err) {
     errEl.textContent = err.message || 'Could not save wallet.';
     errEl.classList.remove('hidden');
+  } finally {
+    submitBtn.disabled = false;
   }
 }
 
@@ -1295,13 +1407,11 @@ function openCategoryModal(defaultType = 'EXPENSE') {
   $('category-color').value = '#30d158';
   $('category-form-error').classList.add('hidden');
   renderCategoryModalList();
-  $('category-modal').classList.remove('hidden');
-  updateSheetBackdropState();
+  openModalElement('category-modal', 'category-name');
 }
 
 function closeCategoryModal() {
-  $('category-modal').classList.add('hidden');
-  updateSheetBackdropState();
+  closeModalElement('category-modal');
 }
 
 function renderCategoryModalList() {
@@ -1314,7 +1424,7 @@ function renderCategoryModalList() {
   }
 
   container.innerHTML = state.customCategories.map((cat) => `
-    <div class="wallet-list-item" style="--wallet-accent:${escapeHtml(cat.color || '#30d158')}">
+    <div class="wallet-list-item" style="--wallet-accent:${sanitizeColor(cat.color, '#30d158')}">
       <div class="wallet-list-info">
         <strong>${escapeHtml(cat.emoji || '✦')} ${escapeHtml(cat.name)}</strong>
         <span>${escapeHtml(cat.type)}</span>
@@ -1335,7 +1445,7 @@ function handleCategorySubmit(event) {
   const name = $('category-name').value.trim();
   const type = $('category-type').value;
   const emoji = ($('category-emoji').value || '✦').trim();
-  const color = $('category-color').value || '#30d158';
+  const color = sanitizeColor($('category-color').value, '#30d158');
 
   if (!name) {
     errEl.textContent = 'Category name is required.';
@@ -1420,13 +1530,11 @@ function exportTransactionsCsv() {
 function openProfileModal() {
   $('profile-name').value = state.user?.fullName || '';
   $('profile-form-error').classList.add('hidden');
-  $('profile-modal').classList.remove('hidden');
-  updateSheetBackdropState();
+  openModalElement('profile-modal', 'profile-name');
 }
 
 function closeProfileModal() {
-  $('profile-modal').classList.add('hidden');
-  updateSheetBackdropState();
+  closeModalElement('profile-modal');
 }
 
 async function handleProfileSubmit(event) {
@@ -1533,7 +1641,7 @@ function bindEvents() {
   $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
   $('refresh-sync-btn').addEventListener('click', () => {
     triggerHaptic(8);
-    syncAndRefresh();
+    syncAndRefresh(true);
   });
 
   $('sidebar-manage-wallets-btn').addEventListener('click', () => {
@@ -1566,12 +1674,20 @@ function bindEvents() {
   document.querySelectorAll('.nav-link[data-section]').forEach((link) => {
     link.addEventListener('click', () => {
       triggerHaptic(8);
-      document.querySelectorAll('.nav-link').forEach((l) => l.classList.remove('active'));
+      document.querySelectorAll('.nav-link[data-section]').forEach((l) => l.classList.remove('active'));
       link.classList.add('active');
       $('pageTitle').textContent = link.textContent.trim();
       if (window.innerWidth <= 767) toggleSidebar(false);
     });
   });
+
+  const handleWalletSelect = (card) => {
+    if (!card || !card.dataset.accountId) return;
+    triggerHaptic(8);
+    const rawId = card.dataset.accountId;
+    state.selectedAccountId = rawId === 'all' ? 'all' : Number(rawId);
+    renderAll();
+  };
 
   $('wallet-strip').addEventListener('click', (e) => {
     const quickEditBtn = e.target.closest('[data-quick-edit-wallet]');
@@ -1589,12 +1705,17 @@ function bindEvents() {
       return;
     }
 
-    const card = e.target.closest('.wallet-card');
-    if (!card || !card.dataset.accountId) return;
-    triggerHaptic(8);
-    const rawId = card.dataset.accountId;
-    state.selectedAccountId = rawId === 'all' ? 'all' : Number(rawId);
-    renderAll();
+    handleWalletSelect(e.target.closest('.wallet-card'));
+  });
+
+  $('wallet-strip').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target.closest('.wallet-card[role="button"]');
+      if (card) {
+        e.preventDefault();
+        handleWalletSelect(card);
+      }
+    }
   });
 
   $('manage-wallets-btn').addEventListener('click', () => openWalletModal());
@@ -1633,6 +1754,13 @@ function bindEvents() {
   $('transactionForm').addEventListener('submit', handleTransactionSubmit);
   $('tx-account').addEventListener('change', populateDestinationAccounts);
 
+  // Backdrop click closes any open modal
+  ['modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+    $(id)?.addEventListener('click', (e) => {
+      if (e.target === $(id)) closeModalElement(id);
+    });
+  });
+
   // Keypad tap-to-toggle, key clicks & direct input sync
   $('tx-amount-display')?.addEventListener('click', () => {
     triggerHaptic(8);
@@ -1653,8 +1781,19 @@ function bindEvents() {
     }
   });
 
-  // Physical desktop keyboard support when transaction modal is open
+  // Global keyboard shortcuts: Escape closes modals/sidebar; digits drive keypad
   document.addEventListener('keydown', (e) => {
+    const openBackdrop = getOpenModalBackdrop();
+    if (e.key === 'Escape') {
+      if (openBackdrop) {
+        e.preventDefault();
+        closeModalElement(openBackdrop.id);
+      } else if ($('sidebar')?.classList.contains('open')) {
+        toggleSidebar(false);
+      }
+      return;
+    }
+
     if ($('modalBackdrop')?.classList.contains('hidden')) return;
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
@@ -1722,6 +1861,12 @@ function bindEvents() {
     state.isOffline = true;
     updateSyncBadge();
   });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine && state.pendingTxns.length > 0) {
+      syncAndRefresh();
+    }
+  });
 }
 
 function init() {
@@ -1730,6 +1875,7 @@ function init() {
     state.user?.accentColor || state.accent
   );
   applySidebarState();
+  deduplicatePendingQueue();
   bindEvents();
 
   window.addEventListener('resize', applySidebarState);
