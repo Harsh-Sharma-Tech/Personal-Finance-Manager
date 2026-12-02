@@ -1883,29 +1883,62 @@ tbody tr:last-child td {
   position: absolute;
   left: 0;
   bottom: calc(100% + 8px);
-  width: min(296px, 84vw);
-  background: var(--modal-bg);
-  backdrop-filter: blur(28px) saturate(180%);
-  -webkit-backdrop-filter: blur(28px) saturate(180%);
-  border: 0.5px solid var(--border);
+  width: min(300px, 84vw);
+  background-color: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
   padding: 10px;
-  box-shadow: var(--specular), 0 16px 44px rgba(0, 0, 0, 0.48);
-  z-index: 40;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.65);
+  z-index: 60;
+}
+
+:root[data-theme="light"] .emoji-popover {
+  border-color: var(--border);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.14);
 }
 
 .emoji-custom-input {
-  padding: 7px 10px;
-  font-size: 12px;
+  height: 36px;
+  padding: 6px 12px;
+  font-size: 0.85rem;
+  border-radius: 10px;
   margin-bottom: 8px;
+  position: sticky;
+  top: 0;
+  background-color: var(--input-bg);
+  z-index: 2;
 }
 
 .emoji-grid-groups {
-  max-height: 195px;
+  max-height: 204px;
+  overflow-x: hidden;
   overflow-y: auto;
   display: grid;
-  gap: 8px;
-  padding-right: 2px;
+  gap: 10px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.emoji-grid-groups::-webkit-scrollbar {
+  width: 5px;
+}
+
+.emoji-grid-groups::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.emoji-grid-groups::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+}
+
+:root[data-theme="light"] .emoji-grid-groups {
+  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+}
+
+:root[data-theme="light"] .emoji-grid-groups::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
 }
 
 .emoji-group-title {
@@ -1919,24 +1952,32 @@ tbody tr:last-child td {
 
 .emoji-grid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 4px;
+  width: 100%;
 }
 
 .emoji-option {
   border: 0;
   background: none;
   border-radius: 8px;
-  height: 30px;
+  height: 32px;
+  width: 100%;
   font-size: 16px;
   cursor: pointer;
   display: grid;
   place-items: center;
+  transition: background-color 0.15s ease, transform 0.18s var(--spring);
 }
 
-.emoji-option:hover,
+.emoji-option:hover {
+  background: var(--accent-soft);
+  transform: scale(1.12);
+}
+
 .emoji-option.active {
   background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .category-color-row {
