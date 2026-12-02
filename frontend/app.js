@@ -3623,13 +3623,16 @@ function bindEvents() {
     document.querySelectorAll('.mobile-nav-item').forEach((el) => el.classList.remove('active'));
     item.classList.add('active');
 
+    setActiveView('overview');
     const targetMap = {
       overview: 'overview',
       wallets: 'wallets',
       history: 'transactions'
     };
     const target = $(targetMap[action]);
-    if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (target) {
+      requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
   });
 
   window.addEventListener('online', () => {

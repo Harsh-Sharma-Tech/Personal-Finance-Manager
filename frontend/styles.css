@@ -123,6 +123,7 @@
 
 html {
   scroll-behavior: smooth;
+  overflow-x: hidden;
 }
 
 body {
@@ -132,9 +133,17 @@ body {
   font-family: var(--font);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  padding-top: env(safe-area-inset-top);
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
   padding-bottom: env(safe-area-inset-bottom);
   transition: background-color 0.25s var(--spring), color 0.25s var(--spring);
+}
+
+button,
+a,
+select,
+input {
+  touch-action: manipulation;
 }
 
 .hidden {
@@ -583,9 +592,9 @@ button[aria-busy="true"] {
   position: sticky;
   top: 0;
   z-index: 10;
-  height: 68px;
+  min-height: calc(64px + env(safe-area-inset-top));
   margin: 0 -40px;
-  padding: 0 40px;
+  padding: env(safe-area-inset-top) 40px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1494,6 +1503,7 @@ button[aria-busy="true"] {
 
 .table-wrap {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 table {
@@ -3248,9 +3258,14 @@ tbody tr:last-child td {
     padding: 0 16px calc(98px + env(safe-area-inset-bottom));
   }
   .topbar {
-    height: 58px;
+    min-height: calc(58px + env(safe-area-inset-top));
     margin: 0 -16px;
-    padding: 0 16px;
+    padding: env(safe-area-inset-top) 16px 0;
+  }
+  .form-input,
+  .search-box input,
+  .select-control {
+    font-size: 16px;
   }
   .mobile-menu {
     display: grid;
@@ -3277,7 +3292,7 @@ tbody tr:last-child td {
   .page-heading h1 {
     font-size: 22px;
   }
-  .page-heading > .primary-button {
+  #overview-view .page-heading > .primary-button {
     display: none;
   }
   .wallet-card {
@@ -3346,7 +3361,10 @@ tbody tr:last-child td {
   .wallet-modal {
     width: 100%;
     max-height: 92vh;
+    max-height: 90dvh;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     border-radius: 26px 26px 0 0;
     padding: 12px 20px calc(24px + env(safe-area-inset-bottom));
     animation: mobileSheetUp 0.34s var(--spring);
@@ -3410,6 +3428,26 @@ tbody tr:last-child td {
     font-size: 20px;
     font-weight: 700;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  }
+}
+
+#debt-calendar-popover {
+  left: auto;
+  right: 0;
+}
+
+@media (max-width: 480px) {
+  .form-row {
+    grid-template-columns: 1fr;
+  }
+  #debt-calendar-popover,
+  .calendar-popover {
+    left: 0;
+    right: auto;
+    width: min(290px, calc(100vw - 40px));
+  }
+  .emoji-popover {
+    width: min(300px, calc(100vw - 40px));
   }
 }
 
