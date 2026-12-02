@@ -1656,13 +1656,41 @@ function resetWalletForm(defaultType = 'WALLET') {
   selectWalletColor('#34d399');
 }
 
+function getContrastText(hexColor) {
+  const hex = (hexColor || '').replace('#', '');
+  if (hex.length !== 6) return '#0b140d';
+  const r = parseInt(hex.slice(0, 2), 16);
+  const g = parseInt(hex.slice(2, 4), 16);
+  const b = parseInt(hex.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.62 ? '#111111' : '#ffffff';
+}
+
 function selectWalletColor(color) {
   const safe = sanitizeColor(color, '#34d399');
   const colorEl = $('wallet-color');
+  const customInput = $('wallet-custom-color');
   if (colorEl) colorEl.value = safe;
-  document.querySelectorAll('.wallet-color-swatch').forEach((btn) => {
-    btn.classList.toggle('active', (btn.dataset.color || '').toLowerCase() === safe.toLowerCase());
+  if (customInput && /^#[0-9a-fA-F]{6}$/.test(safe)) {
+    customInput.value = safe;
+  }
+
+  let matchedPreset = false;
+  document.querySelectorAll('#wallet-color-picker .wallet-color-swatch').forEach((btn) => {
+    const isMatch = (btn.dataset.color || '').toLowerCase() === safe.toLowerCase();
+    btn.classList.toggle('active', isMatch);
+    if (isMatch) matchedPreset = true;
   });
+
+  if (customInput) {
+    customInput.classList.toggle('active', !matchedPreset);
+  }
+
+  const walletModal = $('wallet-modal');
+  if (walletModal) {
+    walletModal.style.setProperty('--wallet-preview-color', safe);
+    walletModal.style.setProperty('--wallet-preview-contrast', getContrastText(safe));
+  }
 }
 
 function renderWalletModalList() {
@@ -2816,6 +2844,10 @@ function bindEvents() {
       triggerHaptic(8);
       selectWalletColor(btn.dataset.color);
     }
+  });
+
+  $('wallet-custom-color')?.addEventListener('input', (e) => {
+    selectWalletColor(e.target.value);
   });
 
   $('wallet-list').addEventListener('click', (e) => {

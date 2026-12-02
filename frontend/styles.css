@@ -2518,8 +2518,42 @@ tbody tr:last-child td {
 
 .wallet-color-picker {
   display: flex;
+  align-items: center;
   gap: 10px;
   margin-top: 6px;
+  flex-wrap: wrap;
+}
+
+.wallet-custom-color-wrap {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+}
+
+.wallet-color-circle.active {
+  border-color: var(--text-strong);
+  box-shadow: 0 0 0 2px var(--bg);
+}
+
+.wallet-custom-plus {
+  position: absolute;
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
+  line-height: 1;
+}
+
+#wallet-modal .wallet-tab.active {
+  color: var(--wallet-preview-color, var(--accent));
+}
+
+#wallet-submit-btn {
+  background: var(--wallet-preview-color, var(--accent));
+  color: var(--wallet-preview-contrast, var(--accent-contrast));
 }
 
 .wallet-color-swatch {
