@@ -2073,11 +2073,13 @@ function updateCategoryPreview() {
 
 function openCategoryModal(defaultType = 'EXPENSE') {
   $('category-form')?.reset();
-  $('category-type').value = defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+  const typeEl = $('category-type');
+  if (typeEl) typeEl.value = defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
   selectCategoryEmoji('☕');
   selectCategoryColor('#30d158');
+  closeColorPopover();
   toggleEmojiPopover(false);
-  $('category-form-error').classList.add('hidden');
+  $('category-form-error')?.classList.add('hidden');
   updateCategoryPreview();
   renderCategoryModalList();
   openModalElement('category-modal', 'category-name');
@@ -2854,6 +2856,11 @@ function bindEvents() {
   $('manage-categories-btn').addEventListener('click', () => {
     triggerHaptic(8);
     if (window.innerWidth <= 767) toggleSidebar(false);
+    openCategoryModal();
+  });
+  $('viewCategories')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    triggerHaptic(8);
     openCategoryModal();
   });
   $('export-csv-btn').addEventListener('click', () => {
