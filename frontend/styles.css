@@ -679,8 +679,33 @@ button[aria-busy="true"] {
 }
 
 .sidebar-toggle-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0.5px solid var(--border);
+  background: var(--panel2);
   display: grid;
+  place-items: center;
   margin-right: 10px;
+}
+
+.sidebar-toggle-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.sidebar-toggle-icon .sidebar-chevron {
+  opacity: 0;
+  transform: translateX(3px);
+  transition: opacity 0.22s ease, transform 0.22s var(--spring);
+}
+
+.sidebar-toggle-btn[aria-expanded="true"] .sidebar-chevron,
+.sidebar-toggle-btn.sidebar-open .sidebar-chevron,
+.sidebar-toggle-btn:hover .sidebar-chevron {
+  opacity: 1;
+  transform: translateX(0);
 }
 
 .breadcrumb {

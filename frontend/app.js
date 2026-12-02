@@ -2046,13 +2046,23 @@ async function handleProfileSubmit(event) {
 }
 
 // Sidebar & Mobile Navigation
+function syncSidebarToggleAria(isOpen) {
+  const btn = $('sidebar-toggle');
+  if (!btn) return;
+  btn.setAttribute('aria-expanded', String(isOpen));
+  btn.classList.toggle('sidebar-open', isOpen);
+}
+
 function applySidebarState() {
   const shell = $('app-shell');
+  const sidebar = $('sidebar');
   if (!shell) return;
   if (window.innerWidth > 767) {
     shell.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+    syncSidebarToggleAria(!state.sidebarCollapsed);
   } else {
     shell.classList.remove('sidebar-collapsed');
+    syncSidebarToggleAria(Boolean(sidebar?.classList.contains('open')));
   }
 }
 
@@ -2068,6 +2078,7 @@ function toggleSidebar(open) {
   const shouldOpen = open !== undefined ? open : !sidebar.classList.contains('open');
   sidebar.classList.toggle('open', shouldOpen);
   overlay.classList.toggle('hidden', !shouldOpen);
+  syncSidebarToggleAria(shouldOpen);
 }
 
 // Event Listeners & Boot
