@@ -1772,13 +1772,40 @@ tbody tr:last-child td {
   margin: 10px 0 0;
 }
 
-/* Wallet Modal List & Color Picker */
+/* Wallet Modal Two-Card Layout & Color Picker */
+.wallet-cards-grid {
+  display: grid;
+  gap: 14px;
+}
+
+.wallet-section-card {
+  background: var(--panel);
+  border: 0.5px solid var(--border);
+  border-radius: 18px;
+  padding: 16px;
+  box-shadow: var(--specular);
+}
+
+.wallet-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.wallet-section-head strong {
+  font-size: 13px;
+}
+
+.wallet-section-head .muted {
+  font-size: 11px;
+}
+
 .wallet-list {
   display: grid;
   gap: 8px;
   max-height: 185px;
   overflow-y: auto;
-  margin-bottom: 14px;
   padding-right: 2px;
 }
 
@@ -1808,8 +1835,7 @@ tbody tr:last-child td {
 }
 
 .wallet-form {
-  border-top: 0.5px solid var(--border);
-  padding-top: 14px;
+  padding-top: 0;
 }
 
 .wallet-form-head {
@@ -1817,6 +1843,34 @@ tbody tr:last-child td {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 4px;
+}
+
+.confirm-modal {
+  width: min(100%, 400px);
+}
+
+.confirm-message {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.danger-button {
+  border: 0;
+  background: var(--red);
+  color: #ffffff;
+  border-radius: 14px;
+  padding: 10px 16px;
+  font: 600 13px var(--font);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.danger-button:hover {
+  filter: brightness(1.06);
 }
 
 .wallet-form-head strong { font-size: 13px; }

@@ -77,6 +77,7 @@ const state = {
   pendingResync: false,
   isSavingWallet: false,
   isDeletingWallet: false,
+  pendingDeleteWalletId: null,
   isSavingTransaction: false,
   isDeletingTransaction: false,
   isSavingProfile: false,
@@ -156,7 +157,7 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
 }
 
 function getOpenModalBackdrop() {
-  const ids = ['modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  const ids = ['delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
   for (const id of ids) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) return el;
@@ -1291,7 +1292,7 @@ function closeWalletModal() {
 
 function resetWalletForm() {
   $('wallet-id').value = '';
-  $('wallet-form-title').textContent = 'Create new wallet';
+  $('wallet-form-title').textContent = 'Add New Wallet';
   $('wallet-reset-btn').classList.add('hidden');
   $('wallet-name').value = '';
   $('wallet-type').value = 'WALLET';
@@ -1311,11 +1312,15 @@ function selectWalletColor(color) {
 
 function renderWalletModalList() {
   const container = $('wallet-list');
+  const countLabel = $('wallet-count-label');
   const accounts = getEffectiveAccounts();
+  if (countLabel) {
+    countLabel.textContent = `${accounts.length} saved`;
+  }
   if (!container) return;
 
   if (accounts.length === 0) {
-    container.innerHTML = '<p class="muted">No wallets yet. Create one below.</p>';
+    container.innerHTML = '<div class="empty-state" style="padding:18px 10px;"><strong>No wallets yet</strong><p>Create your first wallet in the form below.</p></div>';
     return;
   }
 
@@ -1338,7 +1343,7 @@ function startEditWallet(id) {
   if (!acc) return;
 
   $('wallet-id').value = String(acc.id);
-  $('wallet-form-title').textContent = `Edit "${acc.name}"`;
+  $('wallet-form-title').textContent = `Edit Wallet · ${acc.name}`;
   $('wallet-reset-btn').classList.remove('hidden');
   $('wallet-name').value = acc.name;
   $('wallet-type').value = acc.type || 'WALLET';
@@ -1414,10 +1419,25 @@ async function handleWalletSubmit(event) {
   }
 }
 
-async function handleDeleteWallet(id, triggerBtn = null) {
-  if (state.isDeletingWallet) return;
+function openDeleteWalletModal(id) {
+  const acc = state.accounts.find((a) => a.id === Number(id));
+  if (!acc) return;
+  triggerHaptic(8);
+  state.pendingDeleteWalletId = acc.id;
+  $('delete-wallet-message').textContent = `Delete '${acc.name}'? This action cannot be undone.`;
+  $('delete-wallet-error').classList.add('hidden');
+  openModalElement('delete-wallet-modal', 'cancel-delete-wallet');
+}
+
+function closeDeleteWalletModal() {
+  state.pendingDeleteWalletId = null;
+  closeModalElement('delete-wallet-modal');
+}
+
+async function confirmDeleteWallet() {
+  if (state.isDeletingWallet || !state.pendingDeleteWalletId) return;
   triggerHaptic(10);
-  const errEl = $('wallet-form-error');
+  const errEl = $('delete-wallet-error');
   errEl.classList.add('hidden');
 
   if (!navigator.onLine) {
@@ -1426,13 +1446,19 @@ async function handleDeleteWallet(id, triggerBtn = null) {
     return;
   }
 
+  const id = state.pendingDeleteWalletId;
+  const confirmBtn = $('confirm-delete-wallet');
   state.isDeletingWallet = true;
-  setButtonBusy(triggerBtn, true, 'Deleting...');
+  setButtonBusy(confirmBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Deleting...');
   try {
     await apiRequest(`/api/accounts/${id}`, { method: 'DELETE' });
     if (Number(state.selectedAccountId) === Number(id)) {
       state.selectedAccountId = 'all';
     }
+    if ($('wallet-id').value === String(id)) {
+      resetWalletForm();
+    }
+    closeDeleteWalletModal();
     await syncAndRefresh();
     renderWalletModalList();
     showToast('Wallet deleted');
@@ -1441,7 +1467,7 @@ async function handleDeleteWallet(id, triggerBtn = null) {
     errEl.classList.remove('hidden');
   } finally {
     state.isDeletingWallet = false;
-    setButtonBusy(triggerBtn, false, '', 'Delete');
+    setButtonBusy(confirmBtn, false, '', 'Delete Wallet');
   }
 }
 
@@ -1794,9 +1820,13 @@ function bindEvents() {
     }
     const delBtn = e.target.closest('[data-delete-wallet]');
     if (delBtn) {
-      handleDeleteWallet(delBtn.dataset.deleteWallet, delBtn);
+      openDeleteWalletModal(delBtn.dataset.deleteWallet);
     }
   });
+
+  $('cancel-delete-wallet')?.addEventListener('click', closeDeleteWalletModal);
+  $('close-delete-wallet-modal')?.addEventListener('click', closeDeleteWalletModal);
+  $('confirm-delete-wallet')?.addEventListener('click', confirmDeleteWallet);
 
   $('openTransaction').addEventListener('click', () => {
     triggerHaptic(8);
@@ -1808,7 +1838,7 @@ function bindEvents() {
   $('tx-account').addEventListener('change', populateDestinationAccounts);
 
   // Backdrop click closes any open modal
-  ['modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+  ['delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
       if (e.target === $(id)) closeModalElement(id);
     });
