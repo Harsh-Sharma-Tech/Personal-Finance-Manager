@@ -37,6 +37,12 @@ const INCOME_CATEGORIES = [
 
 const DONUT_COLORS = ['#30d158', '#ff9f0a', '#0a84ff', '#bf5af2', '#32ade6', '#ffd60a'];
 
+const EXTENDED_COLOR_PALETTE = [
+  '#ff453a', '#ff6961', '#ff9f0a', '#fbbf24', '#30d158', '#34d399',
+  '#14b8a6', '#2dd4bf', '#32ade6', '#38bdf8', '#0a84ff', '#6366f1',
+  '#8b5cf6', '#bf5af2', '#ec4899', '#f472b6', '#fb7185', '#64748b'
+];
+
 const CATEGORY_EMOJI_GROUPS = [
   { label: 'Food & Coffee', items: ['☕', '🍔', '🍕', '🛒', '🍜', '🍺', '🥗', '🥐'] },
   { label: 'Transport', items: ['🚇', '⛽', '🚕', '✈️', '🚗', '🚲', '🚌', '🚆'] },
@@ -100,6 +106,7 @@ const state = {
   isDeletingDebt: false,
   pendingSettleDebtId: null,
   pendingDeleteDebtId: null,
+  colorPickerTarget: null,
   isSavingProfile: false,
   isAuthenticating: false,
   isOffline: !navigator.onLine,
@@ -1628,6 +1635,7 @@ function openWalletModal(editWalletId = null, defaultType = 'WALLET') {
 }
 
 function closeWalletModal() {
+  closeColorPopover();
   resetWalletForm();
   setWalletModalTab('form');
   closeModalElement('wallet-modal');
@@ -1669,11 +1677,8 @@ function getContrastText(hexColor) {
 function selectWalletColor(color) {
   const safe = sanitizeColor(color, '#34d399');
   const colorEl = $('wallet-color');
-  const customInput = $('wallet-custom-color');
+  const customBtn = $('wallet-custom-color-btn');
   if (colorEl) colorEl.value = safe;
-  if (customInput && /^#[0-9a-fA-F]{6}$/.test(safe)) {
-    customInput.value = safe;
-  }
 
   let matchedPreset = false;
   document.querySelectorAll('#wallet-color-picker .wallet-color-swatch').forEach((btn) => {
@@ -1682,8 +1687,9 @@ function selectWalletColor(color) {
     if (isMatch) matchedPreset = true;
   });
 
-  if (customInput) {
-    customInput.classList.toggle('active', !matchedPreset);
+  if (customBtn) {
+    customBtn.classList.toggle('active', !matchedPreset);
+    customBtn.style.setProperty('--custom-fill', safe);
   }
 
   const walletModal = $('wallet-modal');
@@ -1952,11 +1958,103 @@ function selectCategoryEmoji(emoji) {
 function selectCategoryColor(color) {
   const safe = sanitizeColor(color, '#30d158');
   const colorInput = $('category-color');
+  const customBtn = $('category-custom-color-btn');
   if (colorInput) colorInput.value = safe;
+
+  let matchedPreset = false;
   document.querySelectorAll('.category-color-swatch').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.catColor.toLowerCase() === safe.toLowerCase());
+    const isMatch = (btn.dataset.catColor || '').toLowerCase() === safe.toLowerCase();
+    btn.classList.toggle('active', isMatch);
+    if (isMatch) matchedPreset = true;
   });
+
+  if (customBtn) {
+    customBtn.classList.toggle('active', !matchedPreset);
+    customBtn.style.setProperty('--custom-fill', safe);
+  }
   updateCategoryPreview();
+}
+
+// Shared Custom Dark-Mode Color Popover
+function renderColorPopoverGrid(activeHex) {
+  const grid = $('color-popover-grid');
+  if (!grid) return;
+  const current = (activeHex || '').toLowerCase();
+  grid.innerHTML = EXTENDED_COLOR_PALETTE.map((hex) => {
+    const isActive = hex.toLowerCase() === current;
+    return `<button type="button" class="color-grid-swatch ${isActive ? 'active' : ''}" data-palette-color="${hex}" style="--swatch:${hex}" aria-label="${hex}">${isActive ? '✓' : ''}</button>`;
+  }).join('');
+}
+
+function openColorPopover(target, triggerBtn) {
+  const popover = $('shared-color-popover');
+  if (!popover || !triggerBtn) return;
+
+  const isSame = state.colorPickerTarget === target && !popover.classList.contains('hidden');
+  if (isSame) {
+    closeColorPopover();
+    return;
+  }
+
+  state.colorPickerTarget = target;
+  const currentHex = target === 'wallet'
+    ? ($('wallet-color')?.value || '#34d399')
+    : ($('category-color')?.value || '#30d158');
+
+  renderColorPopoverGrid(currentHex);
+  const hexInput = $('color-popover-hex');
+  const previewDot = $('color-popover-preview');
+  if (hexInput) hexInput.value = currentHex;
+  if (previewDot) previewDot.style.background = currentHex;
+
+  popover.classList.remove('hidden');
+  const rect = triggerBtn.getBoundingClientRect();
+  const popW = 256;
+  const popH = popover.offsetHeight || 220;
+
+  let left = rect.left - popW + rect.width;
+  if (left < 12) left = 12;
+  if (left + popW > window.innerWidth - 12) left = window.innerWidth - popW - 12;
+
+  let top = rect.top - popH - 10;
+  if (top < 12) top = Math.min(window.innerHeight - popH - 12, rect.bottom + 10);
+
+  popover.style.left = `${Math.round(left)}px`;
+  popover.style.top = `${Math.round(top)}px`;
+
+  $('wallet-custom-color-btn')?.setAttribute('aria-expanded', String(target === 'wallet'));
+  $('category-custom-color-btn')?.setAttribute('aria-expanded', String(target === 'category'));
+  requestAnimationFrame(() => hexInput?.focus());
+}
+
+function closeColorPopover() {
+  const popover = $('shared-color-popover');
+  if (popover) popover.classList.add('hidden');
+  state.colorPickerTarget = null;
+  $('wallet-custom-color-btn')?.setAttribute('aria-expanded', 'false');
+  $('category-custom-color-btn')?.setAttribute('aria-expanded', 'false');
+}
+
+function normalizeHexColor(raw) {
+  let val = (raw || '').trim();
+  if (!val) return null;
+  if (!val.startsWith('#')) val = `#${val}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(val)) {
+    val = `#${val[1]}${val[1]}${val[2]}${val[2]}${val[3]}${val[3]}`;
+  }
+  return /^#[0-9a-fA-F]{6}$/.test(val) ? val.toLowerCase() : null;
+}
+
+function applyColorToTarget(hex) {
+  const normalized = normalizeHexColor(hex);
+  if (!normalized) return false;
+  if (state.colorPickerTarget === 'wallet') {
+    selectWalletColor(normalized);
+  } else if (state.colorPickerTarget === 'category') {
+    selectCategoryColor(normalized);
+  }
+  closeColorPopover();
+  return true;
 }
 
 function updateCategoryPreview() {
@@ -1983,6 +2081,7 @@ function openCategoryModal(defaultType = 'EXPENSE') {
 }
 
 function closeCategoryModal() {
+  closeColorPopover();
   toggleEmojiPopover(false);
   closeModalElement('category-modal');
 }
@@ -2619,6 +2718,16 @@ function bindEvents() {
     selectCategoryColor(e.target.value);
   });
   document.addEventListener('click', (e) => {
+    const colorPopover = $('shared-color-popover');
+    if (
+      colorPopover &&
+      !colorPopover.classList.contains('hidden') &&
+      !e.target.closest('#shared-color-popover') &&
+      !e.target.closest('#wallet-custom-color-btn') &&
+      !e.target.closest('#category-custom-color-btn')
+    ) {
+      closeColorPopover();
+    }
     const popover = $('category-emoji-popover');
     if (popover && !popover.classList.contains('hidden') && !e.target.closest('#emoji-picker-wrap')) {
       toggleEmojiPopover(false);
@@ -2846,8 +2955,45 @@ function bindEvents() {
     }
   });
 
-  $('wallet-custom-color')?.addEventListener('input', (e) => {
-    selectWalletColor(e.target.value);
+  $('wallet-custom-color-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerHaptic(8);
+    openColorPopover('wallet', e.currentTarget);
+  });
+
+  $('category-custom-color-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerHaptic(8);
+    openColorPopover('category', e.currentTarget);
+  });
+
+  $('color-popover-grid')?.addEventListener('click', (e) => {
+    const swatch = e.target.closest('.color-grid-swatch[data-palette-color]');
+    if (!swatch) return;
+    triggerHaptic(8);
+    applyColorToTarget(swatch.dataset.paletteColor);
+  });
+
+  $('color-popover-hex')?.addEventListener('input', (e) => {
+    const norm = normalizeHexColor(e.target.value);
+    const preview = $('color-popover-preview');
+    if (norm && preview) preview.style.background = norm;
+  });
+
+  $('color-popover-hex')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      if (applyColorToTarget(e.target.value)) triggerHaptic(8);
+    }
+  });
+
+  $('color-popover-apply')?.addEventListener('click', () => {
+    const hex = $('color-popover-hex')?.value;
+    if (applyColorToTarget(hex)) {
+      triggerHaptic(8);
+    } else {
+      showToast('Enter a valid hex code like #30d158');
+    }
   });
 
   $('wallet-list').addEventListener('click', (e) => {
@@ -2978,6 +3124,12 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const openBackdrop = getOpenModalBackdrop();
     if (e.key === 'Escape') {
+      const colorPopover = $('shared-color-popover');
+      if (colorPopover && !colorPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        closeColorPopover();
+        return;
+      }
       const calPopover = $('tx-calendar-popover');
       if (calPopover && !calPopover.classList.contains('hidden')) {
         e.preventDefault();

@@ -2524,27 +2524,149 @@ tbody tr:last-child td {
   flex-wrap: wrap;
 }
 
-.wallet-custom-color-wrap {
+.custom-color-trigger {
   position: relative;
   width: 34px;
   height: 34px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: conic-gradient(from 0deg, #ff453a, #ff9f0a, #ffd60a, #30d158, #32ade6, #bf5af2, #ff375f, #ff453a);
   display: inline-grid;
   place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
 }
 
-.wallet-color-circle.active {
+.custom-color-trigger::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: 50%;
+  background: var(--panel);
+  transition: background-color 0.2s ease;
+}
+
+.custom-color-trigger span {
+  position: relative;
+  z-index: 1;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text);
+  line-height: 1;
+}
+
+.custom-color-trigger.active {
   border-color: var(--text-strong);
   box-shadow: 0 0 0 2px var(--bg);
 }
 
-.wallet-custom-plus {
-  position: absolute;
-  pointer-events: none;
-  font-size: 13px;
-  font-weight: 800;
+.custom-color-trigger.active::before {
+  background: var(--custom-fill, var(--panel));
+}
+
+.custom-color-trigger.active span {
   color: #ffffff;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75);
-  line-height: 1;
+}
+
+/* Shared Dark-Mode Color Popover */
+.color-popover {
+  position: fixed;
+  width: 256px;
+  background-color: #161618;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.65);
+  padding: 12px;
+  z-index: 1000;
+  animation: sheetPop 0.18s var(--spring);
+}
+
+:root[data-theme="light"] .color-popover {
+  background-color: #ffffff;
+  border-color: var(--border);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.16);
+}
+
+.color-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.color-popover-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.color-popover-preview-dot {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: #30d158;
+}
+
+.color-popover-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.color-grid-swatch {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  background: var(--swatch);
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  padding: 0;
+}
+
+.color-grid-swatch:hover {
+  transform: scale(1.1);
+}
+
+.color-grid-swatch.active {
+  border-color: var(--text-strong);
+  box-shadow: 0 0 0 2px #161618;
+}
+
+:root[data-theme="light"] .color-grid-swatch.active {
+  box-shadow: 0 0 0 2px #ffffff;
+}
+
+.color-popover-hex-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.color-hex-input {
+  height: 34px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.color-apply-btn {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  flex-shrink: 0;
 }
 
 #wallet-modal .wallet-tab.active {
