@@ -1,0 +1,22 @@
+# noslop checks
+
+[project]
+prefix = "PFM"
+
+[[check]]
+id = "PFM-1"
+target = "backend/src/main/java/**/controller/*.java"
+message = "Verify JWT auth, user ownership scoping, and DTO validation on controller endpoints"
+severity = "block"
+
+[[check]]
+id = "PFM-2"
+target = "backend/src/main/resources/*.properties"
+message = "Ensure no hardcoded production secrets or credentials are committed in config files"
+severity = "block"
+
+[[check]]
+id = "PFM-3"
+target = "frontend/app.js"
+message = "Verify offline queue (moneta_pending_txns), API error handling, and node --check pass"
+severity = "block"

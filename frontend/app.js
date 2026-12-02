@@ -7,7 +7,9 @@ const STORAGE_KEYS = {
   transactions: 'moneta_transactions',
   pendingTxns: 'moneta_pending_txns',
   theme: 'moneta_theme',
-  accent: 'moneta_accent'
+  accent: 'moneta_accent',
+  customCategories: 'moneta_custom_categories',
+  sidebarCollapsed: 'moneta_sidebar_collapsed'
 };
 
 const EXPENSE_CATEGORIES = [
@@ -46,6 +48,8 @@ const state = {
   isOffline: !navigator.onLine,
   theme: localStorage.getItem(STORAGE_KEYS.theme) || 'dark',
   accent: localStorage.getItem(STORAGE_KEYS.accent) || 'emerald',
+  customCategories: readJson(STORAGE_KEYS.customCategories, []),
+  sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
   keypadValue: ''
 };
 
@@ -113,6 +117,7 @@ function updateSheetBackdropState() {
   const anyOpen =
     !$('modalBackdrop')?.classList.contains('hidden') ||
     !$('wallet-modal')?.classList.contains('hidden') ||
+    !$('category-modal')?.classList.contains('hidden') ||
     !$('profile-modal')?.classList.contains('hidden');
   shell.classList.toggle('sheet-open', anyOpen);
 }
@@ -156,9 +161,8 @@ function formatDate(dateStr) {
 
 function getInitials(name) {
   if (!name) return 'U';
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  const trimmed = name.trim();
+  return trimmed ? trimmed[0].toUpperCase() : 'U';
 }
 
 function escapeHtml(str) {
@@ -799,11 +803,14 @@ function renderDonutChart(scopedTxns) {
   }
 
   let accPct = 0;
+  const customColorMap = new Map(
+    state.customCategories.map((c) => [`${c.emoji ? c.emoji + ' ' : ''}${c.name}`.trim(), c.color])
+  );
   const segments = entries.slice(0, 6).map(([cat, val], idx) => {
     const pct = (val / totalSpent) * 100;
     const start = accPct;
     accPct += pct;
-    const color = DONUT_COLORS[idx % DONUT_COLORS.length];
+    const color = customColorMap.get(cat) || DONUT_COLORS[idx % DONUT_COLORS.length];
     return { cat, val, pct, color, stop: `${color} ${start.toFixed(1)}% ${accPct.toFixed(1)}%` };
   });
 
@@ -894,8 +901,21 @@ function setKeypadAmount(raw) {
   if (input) input.value = raw;
 }
 
+function toggleKeypad(forceOpen) {
+  const keypad = $('tx-keypad');
+  const hint = $('tx-amount-hint');
+  if (!keypad) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : keypad.classList.contains('hidden');
+  keypad.classList.toggle('hidden', !shouldOpen);
+  if (hint) hint.classList.toggle('hidden', shouldOpen);
+}
+
 function handleKeypadInput(key) {
   triggerHaptic(8);
+  if (key === 'done') {
+    toggleKeypad(false);
+    return;
+  }
   let next = state.keypadValue || '';
 
   if (key === 'backspace') {
@@ -921,11 +941,22 @@ function handleKeypadInput(key) {
 }
 
 // Transaction Modal
-function populateCategorySelect(type) {
+function getMergedCategories(type) {
+  const defaults = type === 'INCOME' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const custom = state.customCategories
+    .filter((c) => c.type === type)
+    .map((c) => (c.emoji ? `${c.emoji} ${c.name}` : c.name));
+  return [...custom, ...defaults];
+}
+
+function populateCategorySelect(type, selectValue = null) {
   const select = $('transactionCategory');
   if (!select) return;
-  const list = type === 'INCOME' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  const list = getMergedCategories(type);
   select.innerHTML = list.map((c) => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
+  if (selectValue && list.includes(selectValue)) {
+    select.value = selectValue;
+  }
 }
 
 function populateTransactionAccounts(preselectAccountId) {
@@ -961,6 +992,8 @@ function populateDestinationAccounts() {
 function setTransactionType(type) {
   triggerHaptic(8);
   $('transactionType').value = type;
+  const form = $('transactionForm');
+  if (form) form.dataset.txMode = type;
   document.querySelectorAll('.type-option').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.type === type);
   });
@@ -988,6 +1021,7 @@ function openTransactionModal() {
   $('formError').classList.add('hidden');
   $('transactionDate').value = new Date().toISOString().slice(0, 10);
   setKeypadAmount('');
+  toggleKeypad(false);
 
   const defaultAccountId =
     (state.selectedAccountId !== 'all' ? state.selectedAccountId : null) ||
@@ -1014,13 +1048,14 @@ async function handleTransactionSubmit(event) {
   const type = $('transactionType').value;
   const accountId = Number($('tx-account').value);
   const toAccountId = type === 'TRANSFER' ? Number($('tx-to-account').value) : null;
-  const description = $('transactionTitle').value.trim();
   const amount = Number($('transactionAmount').value || state.keypadValue);
   const date = $('transactionDate').value;
   const category = type === 'TRANSFER' ? 'Transfer' : $('transactionCategory').value;
+  const rawDescription = $('transactionTitle').value.trim();
+  const description = rawDescription || category || 'Transaction';
 
-  if (!accountId || !description || !amount || amount <= 0 || !date) {
-    errEl.textContent = 'Please enter an amount, description, and date.';
+  if (!accountId || !amount || amount <= 0 || !date) {
+    errEl.textContent = 'Please enter a valid amount and date.';
     errEl.classList.remove('hidden');
     return;
   }
@@ -1252,6 +1287,135 @@ async function handleDeleteWallet(id) {
   }
 }
 
+// Manage Categories Modal
+function openCategoryModal(defaultType = 'EXPENSE') {
+  $('category-form')?.reset();
+  $('category-type').value = defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
+  $('category-emoji').value = '✦';
+  $('category-color').value = '#30d158';
+  $('category-form-error').classList.add('hidden');
+  renderCategoryModalList();
+  $('category-modal').classList.remove('hidden');
+  updateSheetBackdropState();
+}
+
+function closeCategoryModal() {
+  $('category-modal').classList.add('hidden');
+  updateSheetBackdropState();
+}
+
+function renderCategoryModalList() {
+  const container = $('category-list');
+  if (!container) return;
+
+  if (state.customCategories.length === 0) {
+    container.innerHTML = '<p class="muted">No custom categories yet. Add one below.</p>';
+    return;
+  }
+
+  container.innerHTML = state.customCategories.map((cat) => `
+    <div class="wallet-list-item" style="--wallet-accent:${escapeHtml(cat.color || '#30d158')}">
+      <div class="wallet-list-info">
+        <strong>${escapeHtml(cat.emoji || '✦')} ${escapeHtml(cat.name)}</strong>
+        <span>${escapeHtml(cat.type)}</span>
+      </div>
+      <div class="wallet-list-actions">
+        <button type="button" class="profile-action-btn danger" data-delete-category="${escapeHtml(cat.id)}">Delete</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function handleCategorySubmit(event) {
+  event.preventDefault();
+  triggerHaptic(8);
+  const errEl = $('category-form-error');
+  errEl.classList.add('hidden');
+
+  const name = $('category-name').value.trim();
+  const type = $('category-type').value;
+  const emoji = ($('category-emoji').value || '✦').trim();
+  const color = $('category-color').value || '#30d158';
+
+  if (!name) {
+    errEl.textContent = 'Category name is required.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const label = emoji ? `${emoji} ${name}` : name;
+  const exists = getMergedCategories(type).some((c) => c.toLowerCase() === label.toLowerCase());
+  if (exists) {
+    errEl.textContent = 'That category already exists.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  state.customCategories.push({
+    id: generateClientTxnId(),
+    name,
+    emoji,
+    type,
+    color
+  });
+  writeJson(STORAGE_KEYS.customCategories, state.customCategories);
+
+  $('category-name').value = '';
+  renderCategoryModalList();
+
+  if ($('transactionType').value === type) {
+    populateCategorySelect(type, label);
+  }
+  showToast('Custom category added');
+}
+
+function handleDeleteCategory(id) {
+  triggerHaptic(8);
+  state.customCategories = state.customCategories.filter((c) => c.id !== id);
+  writeJson(STORAGE_KEYS.customCategories, state.customCategories);
+  renderCategoryModalList();
+  const currentType = $('transactionType')?.value;
+  if (currentType === 'EXPENSE' || currentType === 'INCOME') {
+    populateCategorySelect(currentType);
+  }
+  showToast('Custom category deleted');
+}
+
+// Export CSV
+function exportTransactionsCsv() {
+  triggerHaptic(8);
+  const txns = getScopedTransactions(getEffectiveTransactions());
+  if (txns.length === 0) {
+    showToast('No transactions to export.');
+    return;
+  }
+
+  const csvCell = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const rows = [
+    ['Date', 'Description', 'Type', 'Category', 'Account', 'To Account', 'Amount'].join(','),
+    ...txns.map((tx) => [
+      csvCell(tx.date),
+      csvCell(tx.description),
+      csvCell(tx.type),
+      csvCell(tx.category),
+      csvCell(tx.accountName),
+      csvCell(tx.toAccountName || ''),
+      csvCell(tx.amount)
+    ].join(','))
+  ];
+
+  const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `moneta-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+  showToast(`Exported ${txns.length} transactions`);
+}
+
 // Profile Modal
 function openProfileModal() {
   $('profile-name').value = state.user?.fullName || '';
@@ -1301,9 +1465,25 @@ async function handleProfileSubmit(event) {
 }
 
 // Sidebar & Mobile Navigation
+function applySidebarState() {
+  const shell = $('app-shell');
+  if (!shell) return;
+  if (window.innerWidth > 767) {
+    shell.classList.toggle('sidebar-collapsed', state.sidebarCollapsed);
+  } else {
+    shell.classList.remove('sidebar-collapsed');
+  }
+}
+
 function toggleSidebar(open) {
   const sidebar = $('sidebar');
   const overlay = $('sidebar-overlay');
+  if (window.innerWidth > 767 && open === undefined) {
+    state.sidebarCollapsed = !state.sidebarCollapsed;
+    localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, state.sidebarCollapsed ? '1' : '0');
+    applySidebarState();
+    return;
+  }
   const shouldOpen = open !== undefined ? open : !sidebar.classList.contains('open');
   sidebar.classList.toggle('open', shouldOpen);
   overlay.classList.toggle('hidden', !shouldOpen);
@@ -1341,20 +1521,55 @@ function bindEvents() {
     showAuthView();
   });
 
-  $('menuToggle').addEventListener('click', () => toggleSidebar());
+  $('top-user-initials').addEventListener('click', () => {
+    triggerHaptic(8);
+    openProfileModal();
+  });
+
+  $('sidebar-toggle').addEventListener('click', () => {
+    triggerHaptic(8);
+    toggleSidebar();
+  });
   $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
   $('refresh-sync-btn').addEventListener('click', () => {
     triggerHaptic(8);
     syncAndRefresh();
   });
 
-  document.querySelectorAll('.nav-link').forEach((link) => {
+  $('sidebar-manage-wallets-btn').addEventListener('click', () => {
+    triggerHaptic(8);
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    openWalletModal();
+  });
+  $('manage-categories-btn').addEventListener('click', () => {
+    triggerHaptic(8);
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    openCategoryModal();
+  });
+  $('export-csv-btn').addEventListener('click', () => {
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    exportTransactionsCsv();
+  });
+
+  $('open-new-category-btn').addEventListener('click', () => {
+    triggerHaptic(8);
+    openCategoryModal($('transactionType').value);
+  });
+  $('close-category-modal').addEventListener('click', closeCategoryModal);
+  $('cancel-category-modal').addEventListener('click', closeCategoryModal);
+  $('category-form').addEventListener('submit', handleCategorySubmit);
+  $('category-list').addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-category]');
+    if (delBtn) handleDeleteCategory(delBtn.dataset.deleteCategory);
+  });
+
+  document.querySelectorAll('.nav-link[data-section]').forEach((link) => {
     link.addEventListener('click', () => {
       triggerHaptic(8);
       document.querySelectorAll('.nav-link').forEach((l) => l.classList.remove('active'));
       link.classList.add('active');
       $('pageTitle').textContent = link.textContent.trim();
-      toggleSidebar(false);
+      if (window.innerWidth <= 767) toggleSidebar(false);
     });
   });
 
@@ -1418,7 +1633,11 @@ function bindEvents() {
   $('transactionForm').addEventListener('submit', handleTransactionSubmit);
   $('tx-account').addEventListener('change', populateDestinationAccounts);
 
-  // Keypad clicks & direct input sync
+  // Keypad tap-to-toggle, key clicks & direct input sync
+  $('tx-amount-display')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    toggleKeypad();
+  });
   $('tx-keypad')?.addEventListener('click', (e) => {
     const keyBtn = e.target.closest('.keypad-key');
     if (!keyBtn) return;
@@ -1510,7 +1729,10 @@ function init() {
     state.user?.themeMode || state.theme,
     state.user?.accentColor || state.accent
   );
+  applySidebarState();
   bindEvents();
+
+  window.addEventListener('resize', applySidebarState);
 
   if (state.token) {
     showAppShell();

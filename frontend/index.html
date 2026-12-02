@@ -63,9 +63,9 @@
       <div class="side-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
         <a class="nav-link active" href="#overview" data-section="overview"><span class="nav-icon">▦</span> Overview</a>
-        <a class="nav-link" href="#wallets" data-section="wallets" id="nav-wallets"><span class="nav-icon">◫</span> Wallets</a>
-        <a class="nav-link" href="#transactions" data-section="transactions"><span class="nav-icon">↕</span> Transactions</a>
-        <a class="nav-link" href="#categories" data-section="categories"><span class="nav-icon">◷</span> Categories</a>
+        <button type="button" class="nav-link nav-btn" id="sidebar-manage-wallets-btn"><span class="nav-icon">◫</span> Manage Wallets</button>
+        <button type="button" class="nav-link nav-btn" id="manage-categories-btn"><span class="nav-icon">◷</span> Manage Categories</button>
+        <button type="button" class="nav-link nav-btn" id="export-csv-btn"><span class="nav-icon">⇩</span> Export CSV</button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -108,12 +108,12 @@
 
     <main class="main-content" id="overview">
       <header class="topbar">
-        <button class="mobile-menu icon-button" id="menuToggle" aria-label="Open navigation">☰</button>
+        <button type="button" class="icon-button sidebar-toggle-btn" id="sidebar-toggle" aria-label="Toggle sidebar" title="Toggle sidebar">☰</button>
         <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageTitle">Overview</strong></div>
         <div class="topbar-actions">
           <span class="live-indicator" id="sync-status" data-sync="synced"><i></i> <span class="sync-text">Synced</span></span>
           <button type="button" class="icon-button notification-button" id="refresh-sync-btn" aria-label="Sync now" title="Sync now">↻</button>
-          <div class="top-avatar" id="top-user-initials">U</div>
+          <button type="button" class="top-avatar" id="top-user-initials" aria-label="Profile and settings" title="Profile &amp; settings">U</button>
         </div>
       </header>
 
@@ -258,7 +258,7 @@
         <div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div>
         <button class="icon-button close-button" id="closeModal" aria-label="Close">×</button>
       </div>
-      <form id="transactionForm">
+      <form id="transactionForm" data-tx-mode="EXPENSE">
         <div class="type-toggle three-way" role="group" aria-label="Transaction type">
           <button type="button" class="type-option active" data-type="EXPENSE">↗ Expense</button>
           <button type="button" class="type-option" data-type="INCOME">↙ Income</button>
@@ -266,14 +266,15 @@
         </div>
         <input type="hidden" id="transactionType" value="EXPENSE">
 
-        <!-- Apple-Cash Amount Display & Synced Input -->
+        <!-- Apple-Cash Amount Display (tap to toggle keypad) -->
         <div class="tx-amount-stage">
-          <div class="tx-amount-display" id="tx-amount-display">₹0</div>
-          <input class="form-input tx-amount-input" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required aria-label="Amount in rupees">
+          <button type="button" class="tx-amount-display" id="tx-amount-display" aria-label="Tap to toggle amount keypad">₹0</button>
+          <span class="tx-amount-hint" id="tx-amount-hint">Tap amount to open keypad</span>
+          <input class="form-input tx-amount-input hidden" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required aria-label="Amount in rupees">
         </div>
 
-        <!-- Interactive 3x4 Tactile Squircle Keypad -->
-        <div class="tx-keypad" id="tx-keypad" role="group" aria-label="Amount keypad">
+        <!-- Interactive 3x4 Tactile Squircle Keypad (hidden by default until tapped) -->
+        <div class="tx-keypad hidden" id="tx-keypad" role="group" aria-label="Amount keypad">
           <button type="button" class="keypad-key" data-key="1">1</button>
           <button type="button" class="keypad-key" data-key="2">2</button>
           <button type="button" class="keypad-key" data-key="3">3</button>
@@ -286,6 +287,7 @@
           <button type="button" class="keypad-key" data-key=".">.</button>
           <button type="button" class="keypad-key" data-key="0">0</button>
           <button type="button" class="keypad-key keypad-backspace" data-key="backspace" aria-label="Backspace">⌫</button>
+          <button type="button" class="keypad-key keypad-done" data-key="done">Done</button>
         </div>
 
         <div class="form-row">
@@ -299,8 +301,8 @@
           </div>
         </div>
 
-        <label class="form-label" for="transactionTitle">Description</label>
-        <input class="form-input" id="transactionTitle" type="text" placeholder="e.g. Grocery shopping" maxlength="60" required>
+        <label class="form-label" for="transactionTitle">Description <span class="muted">(optional)</span></label>
+        <input class="form-input" id="transactionTitle" type="text" placeholder="Description (optional — defaults to category)" maxlength="60">
 
         <div class="form-row">
           <div>
@@ -308,7 +310,10 @@
             <input class="form-input" id="transactionDate" type="date" required>
           </div>
           <div id="tx-category-group">
-            <label class="form-label" for="transactionCategory">Category</label>
+            <div class="label-with-action">
+              <label class="form-label" for="transactionCategory">Category</label>
+              <button type="button" class="text-button inline-add-btn" id="open-new-category-btn">＋ New</button>
+            </div>
             <select class="form-input" id="transactionCategory" required></select>
           </div>
         </div>
@@ -316,7 +321,7 @@
         <p class="form-error hidden" id="formError" role="alert"></p>
         <div class="modal-actions">
           <button type="button" class="secondary-button" id="cancelModal">Cancel</button>
-          <button type="submit" class="primary-button">Save transaction <span>→</span></button>
+          <button type="submit" class="primary-button tx-submit-btn" id="tx-submit-btn">Save transaction <span>→</span></button>
         </div>
       </form>
     </section>
@@ -382,6 +387,53 @@
         <div class="modal-actions">
           <button type="button" class="secondary-button" id="cancel-wallet-modal">Close</button>
           <button type="submit" class="primary-button" id="wallet-submit-btn">Save wallet <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Manage Categories Bottom Sheet / Modal -->
+  <div class="modal-backdrop hidden" id="category-modal" role="presentation">
+    <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">CUSTOM CATEGORIES</p><h2 id="categoryModalTitle">Manage categories</h2></div>
+        <button class="icon-button close-button" id="close-category-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="wallet-list" id="category-list"></div>
+
+      <form id="category-form" class="wallet-form">
+        <div class="wallet-form-head">
+          <strong>Add custom category</strong>
+        </div>
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="category-name">Category Name</label>
+            <input class="form-input" id="category-name" type="text" placeholder="e.g. Subscriptions, Coffee" maxlength="40" required>
+          </div>
+          <div>
+            <label class="form-label" for="category-type">Type</label>
+            <select class="form-input" id="category-type">
+              <option value="EXPENSE">Expense</option>
+              <option value="INCOME">Income</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="category-emoji">Emoji / Icon</label>
+            <input class="form-input" id="category-emoji" type="text" placeholder="☕" maxlength="4" value="✦">
+          </div>
+          <div>
+            <label class="form-label" for="category-color">Color</label>
+            <input class="form-input category-color-input" id="category-color" type="color" value="#30d158">
+          </div>
+        </div>
+        <p class="form-error hidden" id="category-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-category-modal">Close</button>
+          <button type="submit" class="primary-button">Add category <span>→</span></button>
         </div>
       </form>
     </section>

@@ -282,6 +282,15 @@ button:active,
   flex-direction: column;
   z-index: 15;
   overflow-y: auto;
+  transition: transform 0.3s var(--spring);
+}
+
+.app-shell.sidebar-collapsed .sidebar {
+  transform: translateX(-100%);
+}
+
+.app-shell.sidebar-collapsed .main-content {
+  margin-left: 0;
 }
 
 .brand {
@@ -344,6 +353,13 @@ button:active,
   text-decoration: none;
   border-radius: 13px;
   font-weight: 500;
+  border: 0;
+  background: none;
+  width: 100%;
+  text-align: left;
+  font-family: var(--font);
+  font-size: 14px;
+  cursor: pointer;
 }
 
 .nav-link:hover,
@@ -523,6 +539,7 @@ button:active,
   margin-left: 248px;
   max-width: 1560px;
   padding: 0 40px 32px;
+  transition: margin-left 0.3s var(--spring);
 }
 
 .topbar {
@@ -620,10 +637,17 @@ button:active,
 .top-avatar {
   width: 32px;
   height: 32px;
+  border: 0;
+  cursor: pointer;
 }
 
-.mobile-menu {
-  display: none;
+.sidebar-toggle-btn {
+  display: grid;
+  margin-right: 10px;
+}
+
+.breadcrumb {
+  margin-right: auto;
 }
 
 .page-heading {
@@ -1527,17 +1551,71 @@ tbody tr:last-child td {
   box-shadow: var(--specular);
 }
 
+/* Color-Coded Transaction Modes */
+[data-tx-mode="EXPENSE"] .type-option.active {
+  background: #ff453a;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(255, 69, 58, 0.32);
+}
+
+[data-tx-mode="EXPENSE"] .tx-submit-btn {
+  background: #ff453a;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(255, 69, 58, 0.36);
+}
+
+[data-tx-mode="INCOME"] .type-option.active {
+  background: #30d158;
+  color: #03210b;
+  box-shadow: 0 4px 14px rgba(48, 209, 88, 0.32);
+}
+
+[data-tx-mode="INCOME"] .tx-submit-btn {
+  background: #30d158;
+  color: #03210b;
+  box-shadow: 0 6px 20px rgba(48, 209, 88, 0.36);
+}
+
+[data-tx-mode="TRANSFER"] .type-option.active {
+  background: #ffd60a;
+  color: #111111;
+  box-shadow: 0 4px 14px rgba(255, 214, 10, 0.32);
+}
+
+[data-tx-mode="TRANSFER"] .tx-submit-btn {
+  background: #ffd60a;
+  color: #111111;
+  box-shadow: 0 6px 20px rgba(255, 214, 10, 0.36);
+}
+
 /* Apple-Cash Amount Display & 3x4 Squircle Keypad */
 .tx-amount-stage {
-  text-align: center;
-  padding: 8px 0 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px 0 10px;
 }
 
 .tx-amount-display {
+  border: 0;
+  background: none;
+  cursor: pointer;
   font: 700 44px var(--font);
   letter-spacing: -1.5px;
   color: var(--text-strong);
   line-height: 1.1;
+  padding: 4px 14px;
+  border-radius: 16px;
+}
+
+.tx-amount-display:hover {
+  background: var(--panel2);
+}
+
+.tx-amount-hint {
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 2px;
 }
 
 .tx-amount-input {
@@ -1554,7 +1632,7 @@ tbody tr:last-child td {
 }
 
 .keypad-key {
-  height: 46px;
+  height: 44px;
   border: 0;
   border-radius: 14px;
   background: var(--panel2);
@@ -1572,6 +1650,32 @@ tbody tr:last-child td {
 .keypad-backspace {
   font-size: 16px;
   color: var(--muted);
+}
+
+.keypad-done {
+  grid-column: span 3;
+  height: 38px;
+  font-size: 13px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.label-with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.inline-add-btn {
+  font-size: 11px;
+  padding: 0;
+  margin-top: 4px;
+}
+
+.category-color-input {
+  height: 38px;
+  padding: 4px;
+  cursor: pointer;
 }
 
 .form-label {
