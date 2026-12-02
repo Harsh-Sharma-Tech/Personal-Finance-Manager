@@ -2016,6 +2016,105 @@ tbody tr:last-child td {
   border-radius: 50%;
 }
 
+/* Horizontal Scrollable Wallet Chips in Transaction Modal */
+.tx-wallet-picker-group {
+  margin-bottom: 4px;
+}
+
+.tx-wallet-strip {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  padding: 4px 2px 6px;
+  margin: -2px -2px 2px;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.tx-wallet-strip:hover {
+  scrollbar-color: var(--border) transparent;
+}
+
+.tx-wallet-strip::-webkit-scrollbar {
+  height: 4px;
+}
+
+.tx-wallet-strip::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.tx-wallet-strip::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+}
+
+.tx-wallet-strip:hover::-webkit-scrollbar-thumb {
+  background: var(--border);
+}
+
+.tx-wallet-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 12px;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease,
+    transform 0.2s var(--spring);
+}
+
+.tx-wallet-chip:hover {
+  border-color: var(--chip-color, var(--accent));
+}
+
+.tx-wallet-chip:active {
+  transform: scale(0.965);
+}
+
+.tx-wallet-chip.active {
+  border-color: var(--chip-color, var(--accent));
+  background: color-mix(in srgb, var(--chip-color, var(--accent)) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--chip-color, var(--accent)) 28%, transparent);
+}
+
+.tx-wallet-chip-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--chip-color, var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--chip-color, var(--accent)) 25%, transparent);
+  flex-shrink: 0;
+}
+
+.tx-wallet-chip-copy {
+  display: grid;
+  gap: 1px;
+}
+
+.tx-wallet-chip-copy strong {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tx-wallet-chip-copy span {
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 /* Custom Dark-Mode Date Chips & Calendar Popover */
 .date-picker-wrap {
   position: relative;

@@ -1128,34 +1128,65 @@ function populateCategorySelect(type, selectValue = null) {
   }
 }
 
-function populateTransactionAccounts(preselectAccountId) {
-  const accounts = getEffectiveAccounts();
-  const srcSelect = $('tx-account');
-  if (!srcSelect) return;
-
-  srcSelect.innerHTML = accounts
-    .map((a) => `<option value="${a.id}">${escapeHtml(a.name)} (${formatCurrency(a.currentBalance)})</option>`)
-    .join('');
-
-  if (preselectAccountId && accounts.some((a) => a.id === Number(preselectAccountId))) {
-    srcSelect.value = String(preselectAccountId);
-  } else if (accounts.length > 0) {
-    srcSelect.value = String(accounts[0].id);
+function renderTxWalletStrip(stripEl, accounts, selectedId) {
+  if (!stripEl) return;
+  if (accounts.length === 0) {
+    stripEl.innerHTML = '<span class="muted" style="font-size:11px;padding:6px 2px;">No other wallet available</span>';
+    return;
   }
 
+  stripEl.innerHTML = accounts.map((a) => {
+    const isActive = Number(selectedId) === Number(a.id);
+    const color = sanitizeColor(a.color, '#30d158');
+    return `
+      <button type="button" class="tx-wallet-chip ${isActive ? 'active' : ''}" data-tx-wallet-id="${a.id}" role="radio" aria-checked="${isActive}" style="--chip-color:${color}">
+        <span class="tx-wallet-chip-dot"></span>
+        <span class="tx-wallet-chip-copy">
+          <strong>${escapeHtml(a.name)}</strong>
+          <span>${formatCurrency(a.currentBalance)}</span>
+        </span>
+      </button>
+    `;
+  }).join('');
+
+  requestAnimationFrame(() => {
+    const activeChip = stripEl.querySelector('.tx-wallet-chip.active');
+    if (activeChip) {
+      activeChip.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  });
+}
+
+function populateTransactionAccounts(preselectAccountId) {
+  const accounts = getEffectiveAccounts();
+  const srcInput = $('tx-account');
+  const srcStrip = $('tx-account-strip');
+  if (!srcInput || !srcStrip) return;
+
+  const selectedId = (preselectAccountId && accounts.some((a) => a.id === Number(preselectAccountId)))
+    ? Number(preselectAccountId)
+    : (accounts[0]?.id ?? '');
+
+  srcInput.value = selectedId ? String(selectedId) : '';
+  renderTxWalletStrip(srcStrip, accounts, selectedId);
   populateDestinationAccounts();
 }
 
 function populateDestinationAccounts() {
   const accounts = getEffectiveAccounts();
   const srcId = Number($('tx-account')?.value);
-  const dstSelect = $('tx-to-account');
-  if (!dstSelect) return;
+  const dstInput = $('tx-to-account');
+  const dstStrip = $('tx-to-account-strip');
+  if (!dstInput || !dstStrip) return;
 
   const others = accounts.filter((a) => a.id !== srcId);
-  dstSelect.innerHTML = others.length > 0
-    ? others.map((a) => `<option value="${a.id}">${escapeHtml(a.name)} (${formatCurrency(a.currentBalance)})</option>`).join('')
-    : '<option value="">No other wallet available</option>';
+  const currentDst = Number(dstInput.value);
+  const selectedDst = (currentDst && others.some((a) => a.id === currentDst))
+    ? currentDst
+    : (others[0]?.id ?? '');
+
+  dstInput.value = selectedDst ? String(selectedDst) : '';
+  renderTxWalletStrip(dstStrip, others, selectedDst);
 }
 
 function setTransactionType(type) {
@@ -1168,6 +1199,8 @@ function setTransactionType(type) {
   });
 
   const isTransfer = type === 'TRANSFER';
+  const accountLabel = $('tx-account-label');
+  if (accountLabel) accountLabel.textContent = isTransfer ? 'From Account' : 'Account';
   $('tx-to-account-group').classList.toggle('hidden', !isTransfer);
   $('tx-to-account').required = isTransfer;
   $('tx-category-group').classList.toggle('hidden', isTransfer);
@@ -1175,6 +1208,8 @@ function setTransactionType(type) {
 
   if (!isTransfer) {
     populateCategorySelect(type);
+  } else {
+    populateDestinationAccounts();
   }
 }
 
@@ -2311,7 +2346,35 @@ function bindEvents() {
   $('closeModal').addEventListener('click', closeTransactionModal);
   $('cancelModal').addEventListener('click', closeTransactionModal);
   $('transactionForm').addEventListener('submit', handleTransactionSubmit);
-  $('tx-account').addEventListener('change', populateDestinationAccounts);
+
+  // Horizontal wallet chip strips for Account / From Account / To Account
+  $('tx-account-strip')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tx-wallet-chip[data-tx-wallet-id]');
+    if (!chip) return;
+    triggerHaptic(8);
+    populateTransactionAccounts(chip.dataset.txWalletId);
+  });
+
+  $('tx-to-account-strip')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tx-wallet-chip[data-tx-wallet-id]');
+    if (!chip) return;
+    triggerHaptic(8);
+    const dstId = Number(chip.dataset.txWalletId);
+    $('tx-to-account').value = String(dstId);
+    const accounts = getEffectiveAccounts().filter((a) => a.id !== Number($('tx-account').value));
+    renderTxWalletStrip($('tx-to-account-strip'), accounts, dstId);
+  });
+
+  ['tx-account-strip', 'tx-to-account-strip'].forEach((id) => {
+    const strip = $(id);
+    strip?.addEventListener('wheel', (e) => {
+      if (strip.scrollWidth <= strip.clientWidth + 2) return;
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        e.preventDefault();
+        strip.scrollLeft += e.deltaY;
+      }
+    }, { passive: false });
+  });
 
   // Quick date chips & custom dark-mode calendar popover
   $('tx-date-picker-wrap')?.addEventListener('click', (e) => {

@@ -311,15 +311,15 @@
           <button type="button" class="keypad-key keypad-done" data-key="done">Done</button>
         </div>
 
-        <div class="form-row">
-          <div>
-            <label class="form-label" for="tx-account">Account</label>
-            <select class="form-input" id="tx-account" required></select>
-          </div>
-          <div class="hidden" id="tx-to-account-group">
-            <label class="form-label" for="tx-to-account">To Account</label>
-            <select class="form-input" id="tx-to-account"></select>
-          </div>
+        <div class="tx-wallet-picker-group">
+          <label class="form-label" id="tx-account-label">Account</label>
+          <input type="hidden" id="tx-account" value="">
+          <div class="tx-wallet-strip" id="tx-account-strip" role="radiogroup" aria-labelledby="tx-account-label"></div>
+        </div>
+        <div class="tx-wallet-picker-group hidden" id="tx-to-account-group">
+          <label class="form-label" id="tx-to-account-label">To Account</label>
+          <input type="hidden" id="tx-to-account" value="">
+          <div class="tx-wallet-strip" id="tx-to-account-strip" role="radiogroup" aria-labelledby="tx-to-account-label"></div>
         </div>
 
         <label class="form-label" for="transactionTitle">Description <span class="muted">(optional)</span></label>
