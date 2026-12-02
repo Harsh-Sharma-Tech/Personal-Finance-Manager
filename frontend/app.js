@@ -8,8 +8,8 @@
 
 const STORAGE_KEY = "moneta.transactions.v1";
 // Set USE_REMOTE_API = true and replace API_BASE_URL with your Render URL once deployed.
-const USE_REMOTE_API = false;
-const API_BASE_URL = "http://localhost:8080/api";
+const USE_REMOTE_API = true;
+const API_BASE_URL = "https://moneta-backend-ckiu.onrender.com/api";
 
 const CATEGORY_META = {
   Food: { color: "#79d98e", icon: "☕" },
