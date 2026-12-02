@@ -326,9 +326,25 @@
         <input class="form-input" id="transactionTitle" type="text" placeholder="Description (optional — defaults to category)" maxlength="60">
 
         <div class="form-row">
-          <div>
-            <label class="form-label" for="transactionDate">Date</label>
-            <input class="form-input" id="transactionDate" type="date" required>
+          <div class="date-picker-wrap" id="tx-date-picker-wrap">
+            <label class="form-label">Date</label>
+            <input type="hidden" id="transactionDate" value="">
+            <div class="date-chips" role="group" aria-label="Transaction date">
+              <button type="button" class="date-chip active" data-date-chip="today">Today</button>
+              <button type="button" class="date-chip" data-date-chip="yesterday">Yesterday</button>
+              <button type="button" class="date-chip date-chip-custom" id="tx-date-custom-btn" data-date-chip="custom" aria-expanded="false" aria-controls="tx-calendar-popover">Custom</button>
+            </div>
+            <div class="calendar-popover hidden" id="tx-calendar-popover" role="dialog" aria-label="Select transaction date">
+              <div class="calendar-header">
+                <button type="button" class="calendar-nav-btn" id="cal-prev-month" aria-label="Previous month">‹</button>
+                <strong class="calendar-month-label" id="cal-month-label">December 2026</strong>
+                <button type="button" class="calendar-nav-btn" id="cal-next-month" aria-label="Next month">›</button>
+              </div>
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+              </div>
+              <div class="calendar-days" id="cal-days"></div>
+            </div>
           </div>
           <div id="tx-category-group">
             <div class="label-with-action">

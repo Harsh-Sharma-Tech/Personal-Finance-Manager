@@ -98,6 +98,8 @@ const state = {
   customCategories: readArrayJson(STORAGE_KEYS.customCategories),
   sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
   keypadValue: '',
+  calendarYear: new Date().getFullYear(),
+  calendarMonth: new Date().getMonth(),
   lastFocusedEl: null
 };
 
@@ -1175,6 +1177,118 @@ function setTransactionType(type) {
   }
 }
 
+// Custom Date Chips & Dark-Mode Calendar Popover
+function getLocalIsoDate(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function formatChipDate(isoDate) {
+  if (!isoDate) return 'Custom';
+  const d = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function setTransactionDate(isoDate) {
+  const clean = isoDate || getLocalIsoDate(0);
+  const input = $('transactionDate');
+  if (input) input.value = clean;
+
+  const parsed = new Date(`${clean}T00:00:00`);
+  if (!Number.isNaN(parsed.getTime())) {
+    state.calendarYear = parsed.getFullYear();
+    state.calendarMonth = parsed.getMonth();
+  }
+
+  const today = getLocalIsoDate(0);
+  const yesterday = getLocalIsoDate(-1);
+  const customBtn = $('tx-date-custom-btn');
+  if (customBtn) {
+    customBtn.textContent = (clean === today || clean === yesterday) ? 'Custom' : formatChipDate(clean);
+  }
+
+  document.querySelectorAll('.date-chip').forEach((chip) => {
+    const mode = chip.dataset.dateChip;
+    const isActive =
+      (mode === 'today' && clean === today) ||
+      (mode === 'yesterday' && clean === yesterday) ||
+      (mode === 'custom' && clean !== today && clean !== yesterday);
+    chip.classList.toggle('active', isActive);
+  });
+
+  if (!$('tx-calendar-popover')?.classList.contains('hidden')) {
+    renderCalendarPopover();
+  }
+}
+
+function renderCalendarPopover() {
+  const daysEl = $('cal-days');
+  const labelEl = $('cal-month-label');
+  if (!daysEl || !labelEl) return;
+
+  const year = state.calendarYear;
+  const month = state.calendarMonth;
+  const monthDate = new Date(year, month, 1);
+  labelEl.textContent = monthDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  const firstWeekday = monthDate.getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+  const selectedIso = $('transactionDate')?.value || getLocalIsoDate(0);
+  const todayIso = getLocalIsoDate(0);
+
+  const cells = [];
+  for (let i = firstWeekday - 1; i >= 0; i--) {
+    const dayNum = prevMonthDays - i;
+    const d = new Date(year, month - 1, dayNum);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cells.push({ day: dayNum, iso, outside: true });
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    cells.push({ day, iso, outside: false });
+  }
+  const trailing = (7 - (cells.length % 7)) % 7;
+  for (let day = 1; day <= trailing; day++) {
+    const d = new Date(year, month + 1, day);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    cells.push({ day, iso, outside: true });
+  }
+
+  daysEl.innerHTML = cells.map((cell) => {
+    const classes = ['calendar-day'];
+    if (cell.outside) classes.push('is-outside');
+    if (cell.iso === todayIso) classes.push('is-today');
+    if (cell.iso === selectedIso) classes.push('is-selected');
+    return `<button type="button" class="${classes.join(' ')}" data-cal-date="${cell.iso}" aria-label="${formatChipDate(cell.iso)}">${cell.day}</button>`;
+  }).join('');
+}
+
+function toggleCalendarPopover(forceOpen) {
+  const popover = $('tx-calendar-popover');
+  const customBtn = $('tx-date-custom-btn');
+  if (!popover || !customBtn) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
+  popover.classList.toggle('hidden', !shouldOpen);
+  customBtn.setAttribute('aria-expanded', String(shouldOpen));
+  if (shouldOpen) {
+    renderCalendarPopover();
+  }
+}
+
+function shiftCalendarMonth(delta) {
+  triggerHaptic(8);
+  const next = new Date(state.calendarYear, state.calendarMonth + delta, 1);
+  state.calendarYear = next.getFullYear();
+  state.calendarMonth = next.getMonth();
+  renderCalendarPopover();
+}
+
 function openTransactionModal() {
   const accounts = getEffectiveAccounts();
   if (accounts.length === 0) {
@@ -1185,7 +1299,8 @@ function openTransactionModal() {
 
   $('transactionForm').reset();
   $('formError').classList.add('hidden');
-  $('transactionDate').value = new Date().toISOString().slice(0, 10);
+  setTransactionDate(getLocalIsoDate(0));
+  toggleCalendarPopover(false);
   setKeypadAmount('');
   toggleKeypad(false);
 
@@ -1200,6 +1315,7 @@ function openTransactionModal() {
 }
 
 function closeTransactionModal() {
+  toggleCalendarPopover(false);
   closeModalElement('modalBackdrop');
 }
 
@@ -1968,6 +2084,10 @@ function bindEvents() {
     if (popover && !popover.classList.contains('hidden') && !e.target.closest('#emoji-picker-wrap')) {
       toggleEmojiPopover(false);
     }
+    const calPopover = $('tx-calendar-popover');
+    if (calPopover && !calPopover.classList.contains('hidden') && !e.target.closest('#tx-date-picker-wrap')) {
+      toggleCalendarPopover(false);
+    }
   });
   $('category-list').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-category]');
@@ -2135,6 +2255,34 @@ function bindEvents() {
   $('transactionForm').addEventListener('submit', handleTransactionSubmit);
   $('tx-account').addEventListener('change', populateDestinationAccounts);
 
+  // Quick date chips & custom dark-mode calendar popover
+  $('tx-date-picker-wrap')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.date-chip');
+    if (chip) {
+      triggerHaptic(8);
+      const mode = chip.dataset.dateChip;
+      if (mode === 'today') {
+        setTransactionDate(getLocalIsoDate(0));
+        toggleCalendarPopover(false);
+      } else if (mode === 'yesterday') {
+        setTransactionDate(getLocalIsoDate(-1));
+        toggleCalendarPopover(false);
+      } else if (mode === 'custom') {
+        toggleCalendarPopover();
+      }
+      return;
+    }
+
+    const dayBtn = e.target.closest('.calendar-day[data-cal-date]');
+    if (dayBtn) {
+      triggerHaptic(8);
+      setTransactionDate(dayBtn.dataset.calDate);
+      toggleCalendarPopover(false);
+    }
+  });
+  $('cal-prev-month')?.addEventListener('click', () => shiftCalendarMonth(-1));
+  $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
+
   // Backdrop click closes any open modal
   ['delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
@@ -2166,6 +2314,13 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const openBackdrop = getOpenModalBackdrop();
     if (e.key === 'Escape') {
+      const calPopover = $('tx-calendar-popover');
+      if (calPopover && !calPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleCalendarPopover(false);
+        $('tx-date-custom-btn')?.focus();
+        return;
+      }
       const emojiPopover = $('category-emoji-popover');
       if (emojiPopover && !emojiPopover.classList.contains('hidden')) {
         e.preventDefault();
