@@ -12,7 +12,5 @@ Thumbs.db
 
 # Logs
 *.log
-.noslop/staged-acks.json
-.noslop/events.jsonl
 
 backend/target/

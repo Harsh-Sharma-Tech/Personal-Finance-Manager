@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "check_id": "PFM-3",
-  "message": "Refactored Manage Wallets modal into two interactive tabs (Your Wallets + Add/Edit Wallet) with automatic edit/save tab switching and clean reset on reopen; verified moneta_pending_txns safety, API error handling, and node --check frontend/app.js passed",
-  "acknowledged_by": "antigravity",
-  "created_at": "2026-12-02T15:40:03.159542500+00:00",
-  "tree_oid": "a886584ad2c4312bfdd3fc770e1c34fadf7b62f9"
-}

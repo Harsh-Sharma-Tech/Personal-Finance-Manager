@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "check_id": "PFM-3",
-  "message": "Verified resilient moneta_pending_txns queue with dedup and visibility/online retry, standardized API/401 error handling, sanitizeColor/escapeHtml XSS protection, modal focus/Escape a11y, and node --check frontend/app.js passed",
-  "acknowledged_by": "antigravity",
-  "created_at": "2026-12-02T14:08:30.820211600+00:00",
-  "tree_oid": "bc6af9916c6738b4dd47b373f8ce7e083055fa1d"
-}
