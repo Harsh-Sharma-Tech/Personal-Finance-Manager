@@ -1616,8 +1616,8 @@ function setWalletModalTab(tab, focusInput = false) {
   }
 }
 
-function openWalletModal(editWalletId = null) {
-  resetWalletForm();
+function openWalletModal(editWalletId = null, defaultType = 'WALLET') {
+  resetWalletForm(defaultType);
   renderWalletModalList();
   if (editWalletId) {
     startEditWallet(editWalletId);
@@ -1633,25 +1633,35 @@ function closeWalletModal() {
   closeModalElement('wallet-modal');
 }
 
-function resetWalletForm() {
-  $('wallet-id').value = '';
-  $('wallet-form-title').textContent = 'Add New Wallet';
+function resetWalletForm(defaultType = 'WALLET') {
+  const idEl = $('wallet-id');
+  const titleEl = $('wallet-form-title');
   const formTab = $('wallet-tab-form');
+  const resetBtn = $('wallet-reset-btn');
+  const nameEl = $('wallet-name');
+  const typeEl = $('wallet-type');
+  const balEl = $('wallet-initial-balance');
+  const threshEl = $('wallet-threshold');
+  const errEl = $('wallet-form-error');
+
+  if (idEl) idEl.value = '';
+  if (titleEl) titleEl.textContent = 'Add New Wallet';
   if (formTab) formTab.textContent = 'Add New Wallet';
-  $('wallet-reset-btn').classList.add('hidden');
-  $('wallet-name').value = '';
-  $('wallet-type').value = 'WALLET';
-  $('wallet-initial-balance').value = '0';
-  $('wallet-threshold').value = '';
-  $('wallet-form-error').classList.add('hidden');
+  if (resetBtn) resetBtn.classList.add('hidden');
+  if (nameEl) nameEl.value = '';
+  if (typeEl) typeEl.value = defaultType || 'WALLET';
+  if (balEl) balEl.value = '0';
+  if (threshEl) threshEl.value = '';
+  if (errEl) errEl.classList.add('hidden');
   selectWalletColor('#34d399');
 }
 
 function selectWalletColor(color) {
   const safe = sanitizeColor(color, '#34d399');
-  $('wallet-color').value = safe;
+  const colorEl = $('wallet-color');
+  if (colorEl) colorEl.value = safe;
   document.querySelectorAll('.wallet-color-swatch').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.color.toLowerCase() === safe.toLowerCase());
+    btn.classList.toggle('active', (btn.dataset.color || '').toLowerCase() === safe.toLowerCase());
   });
 }
 
@@ -2753,8 +2763,9 @@ function bindEvents() {
 
     const newCardBtn = e.target.closest('#carousel-new-wallet-btn');
     if (newCardBtn) {
+      e.stopPropagation();
       triggerHaptic(8);
-      openWalletModal();
+      openWalletModal(null, 'CARD');
       return;
     }
 
@@ -2771,7 +2782,11 @@ function bindEvents() {
     }
   });
 
-  $('manage-wallets-btn').addEventListener('click', () => openWalletModal());
+  $('manage-wallets-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerHaptic(8);
+    openWalletModal();
+  });
   $('close-wallet-modal').addEventListener('click', closeWalletModal);
   $('cancel-wallet-modal').addEventListener('click', closeWalletModal);
   $('close-wallet-list-btn')?.addEventListener('click', closeWalletModal);
