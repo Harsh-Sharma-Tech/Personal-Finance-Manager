@@ -9,7 +9,8 @@ const STORAGE_KEYS = {
   theme: 'moneta_theme',
   accent: 'moneta_accent',
   customCategories: 'moneta_custom_categories',
-  sidebarCollapsed: 'moneta_sidebar_collapsed'
+  sidebarCollapsed: 'moneta_sidebar_collapsed',
+  debts: 'moneta_debts'
 };
 
 const EXPENSE_CATEGORIES = [
@@ -79,6 +80,9 @@ const state = {
   accounts: readArrayJson(STORAGE_KEYS.accounts),
   transactions: readArrayJson(STORAGE_KEYS.transactions),
   pendingTxns: readArrayJson(STORAGE_KEYS.pendingTxns),
+  debts: readArrayJson(STORAGE_KEYS.debts),
+  debtFilter: 'all',
+  activeView: 'overview',
   selectedAccountId: 'all',
   authMode: 'login',
   isSyncing: false,
@@ -91,6 +95,11 @@ const state = {
   isSavingTransaction: false,
   isDeletingTransaction: false,
   pendingDeleteTx: null,
+  isSavingDebt: false,
+  isSettlingDebt: false,
+  isDeletingDebt: false,
+  pendingSettleDebtId: null,
+  pendingDeleteDebtId: null,
   isSavingProfile: false,
   isAuthenticating: false,
   isOffline: !navigator.onLine,
@@ -170,7 +179,7 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
 }
 
 function getOpenModalBackdrop() {
-  const ids = ['delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  const ids = ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
   for (const id of ids) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) return el;
@@ -392,12 +401,14 @@ function clearSession() {
   state.accounts = [];
   state.transactions = [];
   state.pendingTxns = [];
+  state.debts = [];
   state.selectedAccountId = 'all';
   localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.user);
   localStorage.removeItem(STORAGE_KEYS.accounts);
   localStorage.removeItem(STORAGE_KEYS.transactions);
   localStorage.removeItem(STORAGE_KEYS.pendingTxns);
+  localStorage.removeItem(STORAGE_KEYS.debts);
 }
 
 // Auth Views
@@ -604,14 +615,19 @@ async function syncAndRefresh(manual = false) {
       }
     }
 
-    const [accounts, transactions, user] = await Promise.all([
+    const [accounts, transactions, user, debtRes] = await Promise.all([
       apiRequest('/api/accounts'),
       apiRequest('/api/transactions'),
-      apiRequest('/api/users/me')
+      apiRequest('/api/users/me'),
+      apiRequest('/api/debts').catch(() => null)
     ]);
 
     state.accounts = Array.isArray(accounts) ? accounts : [];
     state.transactions = Array.isArray(transactions) ? transactions : [];
+    if (debtRes && Array.isArray(debtRes.debts)) {
+      state.debts = debtRes.debts;
+      writeJson(STORAGE_KEYS.debts, state.debts);
+    }
     if (user) {
       state.user = user;
       writeJson(STORAGE_KEYS.user, user);
@@ -723,6 +739,7 @@ function renderAll() {
   renderBarChart(scopedTxns);
   renderDonutChart(scopedTxns);
   renderTransactionsTable(scopedTxns);
+  renderDebtsSummaryAndView();
 }
 
 function renderProfileAndGreeting() {
@@ -1475,11 +1492,66 @@ function setDeleteTxStep(step) {
 
 function closeDeleteTxModal() {
   state.pendingDeleteTx = null;
+  state.pendingDeleteDebtId = null;
   setDeleteTxStep(1);
   closeModalElement('delete-tx-modal');
 }
 
+function openDeleteDebtModal(id) {
+  const debt = state.debts.find((d) => Number(d.id) === Number(id));
+  if (!debt) return;
+  triggerHaptic(8);
+  state.pendingDeleteDebtId = debt.id;
+  state.pendingDeleteTx = null;
+
+  const label = debt.type === 'LENT' ? 'Lent to' : 'Borrowed from';
+  $('delete-tx-summary').innerHTML = `
+    <div class="delete-tx-summary-left">
+      <strong>${escapeHtml(label)} ${escapeHtml(debt.personName)}</strong>
+      <span>${escapeHtml(debt.note || (debt.settled ? 'Settled' : 'Active IOU'))}</span>
+    </div>
+    <div class="delete-tx-summary-right">
+      <strong>${formatCurrency(debt.amount)}</strong>
+      <span>${escapeHtml(debt.dueDate ? `Due ${formatDate(debt.dueDate)}` : 'IOU')}</span>
+    </div>
+  `;
+  $('delete-tx-error').classList.add('hidden');
+  setDeleteTxStep(1);
+  openModalElement('delete-tx-modal', 'cancel-delete-tx');
+}
+
 async function confirmDeleteTx() {
+  if (state.pendingDeleteDebtId) {
+    if (state.isDeletingDebt) return;
+    triggerHaptic(10);
+    const errEl = $('delete-tx-error');
+    errEl.classList.add('hidden');
+    if (!navigator.onLine) {
+      errEl.textContent = 'Connect to the internet to delete an IOU.';
+      errEl.classList.remove('hidden');
+      return;
+    }
+    const id = state.pendingDeleteDebtId;
+    const confirmBtn = $('confirm-delete-tx');
+    state.isDeletingDebt = true;
+    setButtonBusy(confirmBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Deleting...');
+    try {
+      await apiRequest(`/api/debts/${id}`, { method: 'DELETE' });
+      state.debts = state.debts.filter((d) => Number(d.id) !== Number(id));
+      writeJson(STORAGE_KEYS.debts, state.debts);
+      closeDeleteTxModal();
+      renderDebtsSummaryAndView();
+      showToast('IOU deleted');
+    } catch (err) {
+      errEl.textContent = err.message || 'Failed to delete IOU.';
+      errEl.classList.remove('hidden');
+    } finally {
+      state.isDeletingDebt = false;
+      setButtonBusy(confirmBtn, false, '', 'Delete permanently');
+    }
+    return;
+  }
+
   if (state.isDeletingTransaction || !state.pendingDeleteTx) return;
   triggerHaptic(10);
   const tx = state.pendingDeleteTx;
@@ -1992,6 +2064,331 @@ function exportTransactionsCsv() {
   showToast(`Exported ${txns.length} transactions`);
 }
 
+// Friends & IOUs View & Modals
+function setActiveView(view) {
+  state.activeView = view === 'debts' ? 'debts' : 'overview';
+  const isDebts = state.activeView === 'debts';
+
+  const overviewEl = $('overview-view');
+  const debtsEl = $('debts-view');
+  if (overviewEl) overviewEl.classList.toggle('hidden', isDebts);
+  if (debtsEl) {
+    debtsEl.classList.toggle('hidden', !isDebts);
+    if (isDebts) triggerViewFade(debtsEl);
+  }
+
+  $('nav-overview-link')?.classList.toggle('active', !isDebts);
+  $('nav-debts-btn')?.classList.toggle('active', isDebts);
+  const pageTitle = $('pageTitle');
+  if (pageTitle) pageTitle.textContent = isDebts ? 'Friends & IOUs' : 'Overview';
+
+  if (isDebts) {
+    renderDebtsSummaryAndView();
+  }
+}
+
+function renderDebtsSummaryAndView() {
+  let totalReceive = 0;
+  let totalPay = 0;
+
+  const friendNames = new Set();
+  for (const d of state.debts) {
+    if (d.personName) friendNames.add(d.personName.trim());
+    if (d.settled) continue;
+    const amt = Number(d.amount) || 0;
+    if (d.type === 'LENT') totalReceive += amt;
+    else if (d.type === 'BORROWED') totalPay += amt;
+  }
+
+  const net = totalReceive - totalPay;
+
+  const dashRec = $('dash-iou-receive');
+  const dashPay = $('dash-iou-pay');
+  if (dashRec) dashRec.textContent = `Receive ${formatCompactCurrency(totalReceive)}`;
+  if (dashPay) dashPay.textContent = `Pay ${formatCompactCurrency(totalPay)}`;
+
+  const datalist = $('debt-friends-datalist');
+  if (datalist) {
+    datalist.innerHTML = Array.from(friendNames)
+      .sort((a, b) => a.localeCompare(b))
+      .map((name) => `<option value="${escapeHtml(name)}">`)
+      .join('');
+  }
+
+  const recEl = $('debts-to-receive');
+  const payEl = $('debts-to-pay');
+  const netEl = $('debts-net-balance');
+  const netLabel = $('debts-net-label');
+
+  if (recEl) recEl.textContent = formatCurrency(totalReceive);
+  if (payEl) payEl.textContent = formatCurrency(totalPay);
+  if (netEl) netEl.textContent = `${net >= 0 ? '+' : '-'}${formatCurrency(Math.abs(net))}`;
+  if (netLabel) {
+    netLabel.textContent = net > 0
+      ? 'Overall in your favor'
+      : net < 0
+        ? 'Overall you owe friends'
+        : 'All settled up';
+  }
+
+  const container = $('debts-grouped-list');
+  if (!container) return;
+
+  const filtered = state.debts.filter((d) => {
+    if (state.debtFilter === 'settled') return Boolean(d.settled);
+    if (d.settled) return false;
+    if (state.debtFilter === 'LENT') return d.type === 'LENT';
+    if (state.debtFilter === 'BORROWED') return d.type === 'BORROWED';
+    return true;
+  });
+
+  if (filtered.length === 0) {
+    container.innerHTML = `
+      <div class="panel empty-state">
+        <strong>No ${state.debtFilter === 'settled' ? 'settled IOUs' : 'active IOUs'} found</strong>
+        <p>Tap "+ Add IOU" to track money lent to or borrowed from friends.</p>
+      </div>
+    `;
+    return;
+  }
+
+  const groups = new Map();
+  for (const debt of filtered) {
+    const rawName = (debt.personName || 'Friend').trim();
+    const key = rawName.toLowerCase();
+    if (!groups.has(key)) {
+      groups.set(key, { name: rawName, entries: [], netActive: 0 });
+    }
+    const g = groups.get(key);
+    g.entries.push(debt);
+    if (!debt.settled) {
+      const amt = Number(debt.amount) || 0;
+      g.netActive += debt.type === 'LENT' ? amt : -amt;
+    }
+  }
+
+  container.innerHTML = Array.from(groups.values()).map((group) => {
+    const netCls = group.netActive > 0 ? 'receive' : group.netActive < 0 ? 'pay' : 'settled';
+    const netText = group.netActive > 0
+      ? `Owes you ${formatCurrency(group.netActive)}`
+      : group.netActive < 0
+        ? `You owe ${formatCurrency(Math.abs(group.netActive))}`
+        : 'Settled';
+
+    return `
+      <article class="friend-group-card">
+        <div class="friend-group-head">
+          <div class="friend-identity">
+            <span class="friend-avatar">${escapeHtml(getInitials(group.name))}</span>
+            <strong>${escapeHtml(group.name)}</strong>
+          </div>
+          <span class="friend-net-badge ${netCls}">${escapeHtml(netText)}</span>
+        </div>
+        <div class="friend-entries">
+          ${group.entries.map((d) => {
+            const typeLower = (d.type || 'LENT').toLowerCase();
+            const typeLabel = d.type === 'LENT' ? 'LENT' : 'BORROWED';
+            const metaParts = [];
+            if (d.note) metaParts.push(d.note);
+            if (d.accountName) metaParts.push(`via ${d.accountName}`);
+            if (d.settled && d.settledDate) metaParts.push(`Settled ${formatDate(d.settledDate)}`);
+            else if (d.dueDate) metaParts.push(`Due ${formatDate(d.dueDate)}`);
+
+            return `
+              <div class="debt-entry-row">
+                <div class="debt-entry-main">
+                  <div class="debt-entry-top">
+                    <span class="debt-type-badge ${typeLower}">${typeLabel}</span>
+                    <span class="debt-entry-amount">${formatCurrency(d.amount)}</span>
+                  </div>
+                  <span class="debt-entry-meta">${escapeHtml(metaParts.join(' · ') || 'No note')}</span>
+                </div>
+                <div class="debt-entry-actions">
+                  ${!d.settled ? `<button type="button" class="settle-btn" data-settle-debt="${d.id}">Settle</button>` : ''}
+                  <button type="button" class="row-menu" data-delete-debt="${d.id}" title="Delete IOU" aria-label="Delete IOU">×</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+function renderOptionalWalletStrip(stripEl, inputEl, selectedId) {
+  if (!stripEl || !inputEl) return;
+  const accounts = getEffectiveAccounts();
+  const selStr = selectedId ? String(selectedId) : '';
+  inputEl.value = selStr;
+
+  const noneActive = selStr === '';
+  let html = `
+    <button type="button" class="tx-wallet-chip ${noneActive ? 'active' : ''}" data-opt-wallet-id="" role="radio" aria-checked="${noneActive}" style="--chip-color:var(--muted)">
+      <span class="tx-wallet-chip-dot"></span>
+      <span class="tx-wallet-chip-copy">
+        <strong>Don't affect wallet</strong>
+        <span>Track only</span>
+      </span>
+    </button>
+  `;
+
+  html += accounts.map((a) => {
+    const isActive = selStr === String(a.id);
+    const color = sanitizeColor(a.color, '#30d158');
+    return `
+      <button type="button" class="tx-wallet-chip ${isActive ? 'active' : ''}" data-opt-wallet-id="${a.id}" role="radio" aria-checked="${isActive}" style="--chip-color:${color}">
+        <span class="tx-wallet-chip-dot"></span>
+        <span class="tx-wallet-chip-copy">
+          <strong>${escapeHtml(a.name)}</strong>
+          <span>${formatCurrency(a.currentBalance)}</span>
+        </span>
+      </button>
+    `;
+  }).join('');
+
+  stripEl.innerHTML = html;
+}
+
+function setDebtType(type) {
+  triggerHaptic(8);
+  $('debt-type').value = type;
+  const form = $('debt-form');
+  if (form) form.dataset.debtMode = type;
+  document.querySelectorAll('.debt-type-option').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.debtType === type);
+  });
+}
+
+function openDebtModal() {
+  $('debt-form')?.reset();
+  $('debt-form-error').classList.add('hidden');
+  setDebtType('LENT');
+  renderOptionalWalletStrip($('debt-account-strip'), $('debt-account'), '');
+  openModalElement('debt-modal', 'debt-person');
+}
+
+function closeDebtModal() {
+  closeModalElement('debt-modal');
+}
+
+async function handleDebtSubmit(event) {
+  event.preventDefault();
+  if (state.isSavingDebt) return;
+  triggerHaptic(10);
+  const errEl = $('debt-form-error');
+  errEl.classList.add('hidden');
+
+  if (!navigator.onLine) {
+    errEl.textContent = 'Connect to the internet to save an IOU.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const personName = $('debt-person').value.trim();
+  const type = $('debt-type').value;
+  const amount = Number($('debt-amount').value);
+  const accountRaw = $('debt-account').value;
+  const accountId = accountRaw ? Number(accountRaw) : null;
+  const note = $('debt-note').value.trim() || null;
+  const dueDate = $('debt-due-date').value || null;
+
+  if (!personName || !Number.isFinite(amount) || amount <= 0) {
+    errEl.textContent = 'Friend name and an amount greater than 0 are required.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const submitBtn = $('debt-submit-btn');
+  state.isSavingDebt = true;
+  setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Saving...');
+  try {
+    await apiRequest('/api/debts', {
+      method: 'POST',
+      body: JSON.stringify({ personName, type, amount, accountId, note, dueDate })
+    });
+    closeDebtModal();
+    await syncAndRefresh();
+    showToast('IOU saved');
+  } catch (err) {
+    errEl.textContent = err.message || 'Could not save IOU.';
+    errEl.classList.remove('hidden');
+  } finally {
+    state.isSavingDebt = false;
+    setButtonBusy(submitBtn, false, '', 'Save IOU <span>→</span>');
+  }
+}
+
+function openSettleDebtModal(id) {
+  const debt = state.debts.find((d) => Number(d.id) === Number(id));
+  if (!debt) return;
+  triggerHaptic(8);
+  state.pendingSettleDebtId = debt.id;
+
+  const actionText = debt.type === 'LENT'
+    ? `Receiving repayment from ${debt.personName} (remaining ${formatCurrency(debt.amount)}).`
+    : `Paying back ${debt.personName} (remaining ${formatCurrency(debt.amount)}).`;
+  $('settle-debt-summary').textContent = actionText;
+  $('settle-amount').value = Number(debt.amount).toFixed(2);
+  $('settle-amount').max = Number(debt.amount).toFixed(2);
+  $('settle-form-error').classList.add('hidden');
+
+  const defaultWallet = debt.accountId || state.user?.lastUsedAccountId || '';
+  renderOptionalWalletStrip($('settle-account-strip'), $('settle-account'), defaultWallet);
+  openModalElement('settle-debt-modal', 'settle-amount');
+}
+
+function closeSettleDebtModal() {
+  state.pendingSettleDebtId = null;
+  closeModalElement('settle-debt-modal');
+}
+
+async function handleSettleDebtSubmit(event) {
+  event.preventDefault();
+  if (state.isSettlingDebt || !state.pendingSettleDebtId) return;
+  triggerHaptic(10);
+  const errEl = $('settle-form-error');
+  errEl.classList.add('hidden');
+
+  if (!navigator.onLine) {
+    errEl.textContent = 'Connect to the internet to settle an IOU.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const debt = state.debts.find((d) => Number(d.id) === Number(state.pendingSettleDebtId));
+  const settleVal = Number($('settle-amount').value);
+  const accountRaw = $('settle-account').value;
+  const accountId = accountRaw ? Number(accountRaw) : null;
+
+  if (!Number.isFinite(settleVal) || settleVal <= 0 || (debt && settleVal > Number(debt.amount))) {
+    errEl.textContent = 'Enter a valid amount up to the remaining balance.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const partialAmount = (debt && settleVal < Number(debt.amount)) ? settleVal : null;
+  const submitBtn = $('settle-submit-btn');
+  state.isSettlingDebt = true;
+  setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Settling...');
+
+  try {
+    await apiRequest(`/api/debts/${state.pendingSettleDebtId}/settle`, {
+      method: 'POST',
+      body: JSON.stringify({ accountId, partialAmount })
+    });
+    closeSettleDebtModal();
+    await syncAndRefresh();
+    showToast(partialAmount ? 'Partial repayment recorded' : 'IOU settled');
+  } catch (err) {
+    errEl.textContent = err.message || 'Could not settle IOU.';
+    errEl.classList.remove('hidden');
+  } finally {
+    state.isSettlingDebt = false;
+    setButtonBusy(submitBtn, false, '', 'Confirm Settle <span>✓</span>');
+  }
+}
+
 // Profile Modal
 function openProfileModal() {
   $('profile-name').value = state.user?.fullName || '';
@@ -2197,6 +2594,79 @@ function bindEvents() {
     const delBtn = e.target.closest('[data-delete-category]');
     if (delBtn) handleDeleteCategory(delBtn.dataset.deleteCategory);
   });
+
+  $('nav-overview-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    triggerHaptic(8);
+    setActiveView('overview');
+    if (window.innerWidth <= 767) toggleSidebar(false);
+  });
+
+  $('nav-debts-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setActiveView('debts');
+    if (window.innerWidth <= 767) toggleSidebar(false);
+  });
+
+  $('dashboard-iou-pill')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setActiveView('debts');
+  });
+
+  $('open-debt-modal')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    openDebtModal();
+  });
+  $('close-debt-modal')?.addEventListener('click', closeDebtModal);
+  $('cancel-debt-modal')?.addEventListener('click', closeDebtModal);
+  $('debt-form')?.addEventListener('submit', handleDebtSubmit);
+
+  document.querySelectorAll('.debt-type-option').forEach((btn) => {
+    btn.addEventListener('click', () => setDebtType(btn.dataset.debtType));
+  });
+
+  $('debt-account-strip')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tx-wallet-chip[data-opt-wallet-id]');
+    if (!chip) return;
+    triggerHaptic(8);
+    renderOptionalWalletStrip($('debt-account-strip'), $('debt-account'), chip.dataset.optWalletId);
+  });
+
+  $('settle-account-strip')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('.tx-wallet-chip[data-opt-wallet-id]');
+    if (!chip) return;
+    triggerHaptic(8);
+    renderOptionalWalletStrip($('settle-account-strip'), $('settle-account'), chip.dataset.optWalletId);
+  });
+
+  document.querySelectorAll('.debt-filter-pill').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      triggerHaptic(8);
+      state.debtFilter = pill.dataset.debtFilter;
+      document.querySelectorAll('.debt-filter-pill').forEach((p) => {
+        const active = p === pill;
+        p.classList.toggle('active', active);
+        p.setAttribute('aria-selected', String(active));
+      });
+      renderDebtsSummaryAndView();
+    });
+  });
+
+  $('debts-grouped-list')?.addEventListener('click', (e) => {
+    const settleBtn = e.target.closest('[data-settle-debt]');
+    if (settleBtn) {
+      openSettleDebtModal(settleBtn.dataset.settleDebt);
+      return;
+    }
+    const delBtn = e.target.closest('[data-delete-debt]');
+    if (delBtn) {
+      openDeleteDebtModal(delBtn.dataset.deleteDebt);
+    }
+  });
+
+  $('close-settle-modal')?.addEventListener('click', closeSettleDebtModal);
+  $('cancel-settle-modal')?.addEventListener('click', closeSettleDebtModal);
+  $('settle-debt-form')?.addEventListener('submit', handleSettleDebtSubmit);
 
   document.querySelectorAll('.nav-link[data-section]').forEach((link) => {
     link.addEventListener('click', () => {
@@ -2416,7 +2886,7 @@ function bindEvents() {
   $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
 
   // Backdrop click closes any open modal
-  ['delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+  ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
       if (e.target === $(id)) {
         if (id === 'delete-tx-modal') closeDeleteTxModal();

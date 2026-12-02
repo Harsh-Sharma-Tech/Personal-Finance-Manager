@@ -2574,6 +2574,255 @@ tbody tr:last-child td {
   display: none;
 }
 
+/* Dashboard IOU Summary Pill */
+.iou-summary-pill {
+  margin-top: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 0.5px solid var(--border);
+  background: var(--panel);
+  color: var(--text);
+  font: 600 11px var(--font);
+  cursor: pointer;
+  box-shadow: var(--specular);
+}
+
+.iou-summary-pill:hover {
+  border-color: var(--accent);
+}
+
+.iou-pill-label {
+  color: var(--muted);
+}
+
+.iou-pill-receive {
+  color: #30d158;
+  font-variant-numeric: tabular-nums;
+}
+
+.iou-pill-pay {
+  color: var(--red);
+  font-variant-numeric: tabular-nums;
+}
+
+.iou-pill-sep {
+  color: var(--muted);
+}
+
+/* Friends & IOUs View */
+.debts-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.debts-filter-bar {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.debt-filter-pill {
+  border: 0.5px solid var(--border);
+  background: var(--panel);
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font: 600 12px var(--font);
+  cursor: pointer;
+}
+
+.debt-filter-pill:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.debt-filter-pill.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.debts-grouped-list {
+  display: grid;
+  gap: 14px;
+}
+
+.friend-group-card {
+  background: var(--panel);
+  border-radius: 20px;
+  padding: 16px 18px;
+  box-shadow: var(--specular), var(--shadow-card);
+  border: 0.5px solid var(--border);
+}
+
+.friend-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 12px;
+  margin-bottom: 10px;
+  border-bottom: 0.5px solid var(--border-subtle);
+}
+
+.friend-identity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.friend-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--panel2);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.friend-identity strong {
+  font-size: 14px;
+}
+
+.friend-net-badge {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.friend-net-badge.receive {
+  background: rgba(48, 209, 88, 0.14);
+  color: #30d158;
+}
+
+.friend-net-badge.pay {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.friend-net-badge.settled {
+  background: var(--panel2);
+  color: var(--muted);
+}
+
+.friend-entries {
+  display: grid;
+  gap: 8px;
+}
+
+.debt-entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: var(--panel2);
+}
+
+.debt-entry-main {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.debt-entry-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.debt-type-badge {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.debt-type-badge.lent {
+  background: rgba(48, 209, 88, 0.15);
+  color: #30d158;
+}
+
+.debt-type-badge.borrowed {
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.debt-entry-amount {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.debt-entry-meta {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.debt-entry-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.settle-btn {
+  border: 0;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-radius: 9px;
+  padding: 6px 11px;
+  font: 600 11px var(--font);
+  cursor: pointer;
+}
+
+.settle-btn:hover {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+/* Add IOU Modal Type Tints */
+.debt-type-option {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  padding: 9px 6px;
+  border-radius: 10px;
+  font: 600 12px var(--font);
+  cursor: pointer;
+}
+
+[data-debt-mode="LENT"] .debt-type-option.active {
+  background: #30d158;
+  color: #03210b;
+}
+
+[data-debt-mode="BORROWED"] .debt-type-option.active {
+  background: #ff453a;
+  color: #ffffff;
+}
+
+[data-debt-mode="BORROWED"] .debt-submit-btn {
+  background: #ff453a;
+  color: #ffffff;
+}
+
 /* Responsive Breakpoints */
 @media (max-width: 1100px) {
   .main-content {
@@ -2583,7 +2832,8 @@ tbody tr:last-child td {
     margin: 0 -24px;
     padding: 0 24px;
   }
-  .summary-grid {
+  .summary-grid,
+  .debts-summary-grid {
     grid-template-columns: repeat(2, 1fr);
   }
   .content-grid {
@@ -2654,8 +2904,17 @@ tbody tr:last-child td {
     font-size: 19px;
     margin-top: 14px;
   }
-  .content-grid {
+  .content-grid,
+  .debts-summary-grid {
     grid-template-columns: 1fr;
+  }
+  .debt-entry-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .debt-entry-actions {
+    width: 100%;
+    justify-content: flex-end;
   }
   .panel {
     border-radius: 20px;

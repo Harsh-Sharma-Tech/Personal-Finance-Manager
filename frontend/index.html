@@ -62,10 +62,14 @@
 
       <div class="side-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="nav-link active" href="#overview" data-section="overview">
+        <a class="nav-link active" href="#overview" data-section="overview" id="nav-overview-link">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
           Overview
         </a>
+        <button type="button" class="nav-link nav-btn" id="nav-debts-btn" data-section="debts">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          Friends / IOUs
+        </button>
         <button type="button" class="nav-link nav-btn" id="sidebar-manage-wallets-btn">
           <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg></span>
           Manage Wallets
@@ -137,10 +141,17 @@
         </div>
       </header>
 
+      <div id="overview-view">
       <section class="page-heading">
         <div>
           <p class="eyebrow" id="greetingDate">TUESDAY, DECEMBER 1</p>
           <h1>Welcome back, <span id="greeting-name">there</span></h1>
+          <button type="button" class="iou-summary-pill" id="dashboard-iou-pill" title="Open Friends & IOUs">
+            <span class="iou-pill-label">IOUs:</span>
+            <span class="iou-pill-receive" id="dash-iou-receive">Receive ₹0</span>
+            <span class="iou-pill-sep">·</span>
+            <span class="iou-pill-pay" id="dash-iou-pay">Pay ₹0</span>
+          </button>
         </div>
         <button class="primary-button" id="openTransaction"><span>＋</span> Add transaction</button>
       </section>
@@ -249,6 +260,45 @@
       </section>
 
       <footer class="page-footer"><span>Moneta</span><span>Offline-first ledger</span></footer>
+      </div>
+
+      <!-- Friends & IOUs View -->
+      <section class="debts-view hidden" id="debts-view" aria-label="Friends and IOUs">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">SHARED LEDGER</p>
+            <h1>Friends &amp; IOUs</h1>
+          </div>
+          <button type="button" class="primary-button" id="open-debt-modal"><span>＋</span> Add IOU</button>
+        </div>
+
+        <section class="debts-summary-grid" aria-label="IOU Summary">
+          <article class="summary-card">
+            <div class="card-topline"><span>To Receive (Lent)</span><span class="metric-icon income-icon">↙</span></div>
+            <div class="metric-value positive-text" id="debts-to-receive">₹0.00</div>
+            <div class="metric-foot"><span class="positive-text">Friends owe you</span></div>
+          </article>
+          <article class="summary-card">
+            <div class="card-topline"><span>To Pay (Borrowed)</span><span class="metric-icon expense-icon">↗</span></div>
+            <div class="metric-value negative-text" id="debts-to-pay">₹0.00</div>
+            <div class="metric-foot"><span class="negative-text">You owe friends</span></div>
+          </article>
+          <article class="summary-card balance-card">
+            <div class="card-topline"><span>Net Position</span></div>
+            <div class="balance-value" id="debts-net-balance">₹0.00</div>
+            <div class="balance-foot"><span class="status-dot"></span> <span id="debts-net-label">All settled up</span></div>
+          </article>
+        </section>
+
+        <div class="debts-filter-bar" role="tablist" aria-label="Filter IOUs">
+          <button type="button" class="debt-filter-pill active" data-debt-filter="all" role="tab" aria-selected="true">All Active</button>
+          <button type="button" class="debt-filter-pill" data-debt-filter="LENT" role="tab" aria-selected="false">To Receive</button>
+          <button type="button" class="debt-filter-pill" data-debt-filter="BORROWED" role="tab" aria-selected="false">To Pay</button>
+          <button type="button" class="debt-filter-pill" data-debt-filter="settled" role="tab" aria-selected="false">Settled History</button>
+        </div>
+
+        <div class="debts-grouped-list" id="debts-grouped-list"></div>
+      </section>
     </main>
 
     <!-- Floating Frosted Glass Dock (< 768px) -->
@@ -491,6 +541,87 @@
         <button type="button" class="secondary-button hidden" id="back-delete-tx">Go back</button>
         <button type="button" class="danger-button hidden" id="confirm-delete-tx">Delete permanently</button>
       </div>
+    </section>
+  </div>
+
+  <!-- Add IOU Modal -->
+  <div class="modal-backdrop hidden" id="debt-modal" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="debtModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">FRIENDS &amp; IOUS</p><h2 id="debtModalTitle">Add IOU</h2></div>
+        <button class="icon-button close-button" id="close-debt-modal" aria-label="Close">×</button>
+      </div>
+      <form id="debt-form" data-debt-mode="LENT">
+        <div class="type-toggle" role="group" aria-label="IOU type">
+          <button type="button" class="debt-type-option active" data-debt-type="LENT">↙ I Gave (Lent)</button>
+          <button type="button" class="debt-type-option" data-debt-type="BORROWED">↗ I Took (Borrowed)</button>
+        </div>
+        <input type="hidden" id="debt-type" value="LENT">
+
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="debt-person">Friend Name</label>
+            <input class="form-input" id="debt-person" type="text" list="debt-friends-datalist" placeholder="e.g. Rahul" maxlength="100" required>
+            <datalist id="debt-friends-datalist"></datalist>
+          </div>
+          <div>
+            <label class="form-label" for="debt-amount">Amount (₹)</label>
+            <input class="form-input" id="debt-amount" type="number" min="0.01" step="0.01" placeholder="0.00" required>
+          </div>
+        </div>
+
+        <div class="tx-wallet-picker-group">
+          <label class="form-label" id="debt-account-label">Wallet (Optional)</label>
+          <input type="hidden" id="debt-account" value="">
+          <div class="tx-wallet-strip" id="debt-account-strip" role="radiogroup" aria-labelledby="debt-account-label"></div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="debt-note">Note <span class="muted">(optional)</span></label>
+            <input class="form-input" id="debt-note" type="text" placeholder="e.g. Dinner split" maxlength="255">
+          </div>
+          <div>
+            <label class="form-label" for="debt-due-date">Due Date <span class="muted">(optional)</span></label>
+            <input class="form-input" id="debt-due-date" type="date">
+          </div>
+        </div>
+
+        <p class="form-error hidden" id="debt-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-debt-modal">Cancel</button>
+          <button type="submit" class="primary-button debt-submit-btn" id="debt-submit-btn">Save IOU <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Settle IOU Modal -->
+  <div class="modal-backdrop hidden" id="settle-debt-modal" role="presentation">
+    <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="settleDebtTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">SETTLE UP</p><h2 id="settleDebtTitle">Settle IOU</h2></div>
+        <button class="icon-button close-button" id="close-settle-modal" aria-label="Close">×</button>
+      </div>
+      <p class="confirm-message" id="settle-debt-summary"></p>
+      <form id="settle-debt-form">
+        <label class="form-label" for="settle-amount">Settlement Amount (₹)</label>
+        <input class="form-input" id="settle-amount" type="number" min="0.01" step="0.01" required>
+
+        <div class="tx-wallet-picker-group">
+          <label class="form-label" id="settle-account-label">Wallet (Optional)</label>
+          <input type="hidden" id="settle-account" value="">
+          <div class="tx-wallet-strip" id="settle-account-strip" role="radiogroup" aria-labelledby="settle-account-label"></div>
+        </div>
+
+        <p class="form-error hidden" id="settle-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-settle-modal">Cancel</button>
+          <button type="submit" class="primary-button" id="settle-submit-btn">Confirm Settle <span>✓</span></button>
+        </div>
+      </form>
     </section>
   </div>
 
