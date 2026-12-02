@@ -1305,16 +1305,15 @@ function openWalletModal(editWalletId = null) {
   renderWalletModalList();
   if (editWalletId) {
     startEditWallet(editWalletId);
-    openModalElement('wallet-modal', 'wallet-name');
   } else {
-    setWalletModalTab('list');
-    openModalElement('wallet-modal', 'wallet-tab-list');
+    setWalletModalTab('form', true);
   }
+  openModalElement('wallet-modal', 'wallet-name');
 }
 
 function closeWalletModal() {
   resetWalletForm();
-  setWalletModalTab('list');
+  setWalletModalTab('form');
   closeModalElement('wallet-modal');
 }
 

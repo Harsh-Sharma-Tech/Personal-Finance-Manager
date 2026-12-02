@@ -354,13 +354,13 @@
       </div>
 
       <div class="wallet-tabs" role="tablist" aria-label="Wallet management tabs">
-        <button type="button" class="wallet-tab active" id="wallet-tab-list" data-wallet-tab="list" role="tab" aria-selected="true" aria-controls="wallet-panel-list">Your Wallets</button>
-        <button type="button" class="wallet-tab" id="wallet-tab-form" data-wallet-tab="form" role="tab" aria-selected="false" aria-controls="wallet-panel-form">Add New Wallet</button>
+        <button type="button" class="wallet-tab active" id="wallet-tab-form" data-wallet-tab="form" role="tab" aria-selected="true" aria-controls="wallet-panel-form">Add New Wallet</button>
+        <button type="button" class="wallet-tab" id="wallet-tab-list" data-wallet-tab="list" role="tab" aria-selected="false" aria-controls="wallet-panel-list">Your Wallets</button>
       </div>
 
       <div class="wallet-cards-grid">
-        <!-- Tab 1: Existing Wallets -->
-        <div class="wallet-section-card" id="wallet-panel-list" role="tabpanel" aria-labelledby="wallet-tab-list">
+        <!-- Tab 2: Existing Wallets -->
+        <div class="wallet-section-card hidden" id="wallet-panel-list" role="tabpanel" aria-labelledby="wallet-tab-list">
           <div class="wallet-section-head">
             <strong>Your Wallets</strong>
             <span class="muted" id="wallet-count-label">0 saved</span>
@@ -372,8 +372,8 @@
           </div>
         </div>
 
-        <!-- Tab 2: Create / Edit Wallet -->
-        <div class="wallet-section-card hidden" id="wallet-panel-form" role="tabpanel" aria-labelledby="wallet-tab-form">
+        <!-- Tab 1: Create / Edit Wallet -->
+        <div class="wallet-section-card" id="wallet-panel-form" role="tabpanel" aria-labelledby="wallet-tab-form">
           <form id="wallet-form" class="wallet-form">
             <input type="hidden" id="wallet-id" value="">
             <div class="wallet-form-head">
