@@ -36,6 +36,14 @@ const INCOME_CATEGORIES = [
 
 const DONUT_COLORS = ['#30d158', '#ff9f0a', '#0a84ff', '#bf5af2', '#32ade6', '#ffd60a'];
 
+const CATEGORY_EMOJI_GROUPS = [
+  { label: 'Food & Coffee', items: ['☕', '🍔', '🍕', '🛒', '🍜', '🍺', '🥗', '🥐'] },
+  { label: 'Transport', items: ['🚇', '⛽', '🚕', '✈️', '🚗', '🚲', '🚌', '🚆'] },
+  { label: 'Bills & Subscriptions', items: ['📱', '💡', '🌐', '🎬', '🎵', '☁️', '🏠', '⚡'] },
+  { label: 'Shopping & Health', items: ['🛍️', '👕', '💊', '🏋️', '📚', '🎁', '🐾', '💇'] },
+  { label: 'Income & Savings', items: ['💰', '💵', '🏦', '📈', '💼', '🏆', '💎', '🪙'] }
+];
+
 function readJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
@@ -78,6 +86,8 @@ const state = {
   isSavingWallet: false,
   isDeletingWallet: false,
   pendingDeleteWalletId: null,
+  isSavingCategory: false,
+  pendingDeleteCategoryId: null,
   isSavingTransaction: false,
   isDeletingTransaction: false,
   isSavingProfile: false,
@@ -1457,17 +1467,52 @@ function openDeleteWalletModal(id) {
   if (!acc) return;
   triggerHaptic(8);
   state.pendingDeleteWalletId = acc.id;
+  state.pendingDeleteCategoryId = null;
+  const modal = $('delete-wallet-modal');
+  modal.querySelector('.eyebrow').textContent = 'DELETE WALLET';
   $('delete-wallet-message').textContent = `Delete '${acc.name}'? This action cannot be undone.`;
+  $('confirm-delete-wallet').textContent = 'Delete Wallet';
+  $('delete-wallet-error').classList.add('hidden');
+  openModalElement('delete-wallet-modal', 'cancel-delete-wallet');
+}
+
+function openDeleteCategoryModal(id) {
+  const cat = state.customCategories.find((c) => c.id === id);
+  if (!cat) return;
+  triggerHaptic(8);
+  state.pendingDeleteCategoryId = cat.id;
+  state.pendingDeleteWalletId = null;
+  const modal = $('delete-wallet-modal');
+  modal.querySelector('.eyebrow').textContent = 'DELETE CATEGORY';
+  const label = cat.emoji ? `${cat.emoji} ${cat.name}` : cat.name;
+  $('delete-wallet-message').textContent = `Delete '${label}'? This action cannot be undone.`;
+  $('confirm-delete-wallet').textContent = 'Delete Category';
   $('delete-wallet-error').classList.add('hidden');
   openModalElement('delete-wallet-modal', 'cancel-delete-wallet');
 }
 
 function closeDeleteWalletModal() {
   state.pendingDeleteWalletId = null;
+  state.pendingDeleteCategoryId = null;
   closeModalElement('delete-wallet-modal');
 }
 
 async function confirmDeleteWallet() {
+  if (state.pendingDeleteCategoryId) {
+    triggerHaptic(10);
+    const id = state.pendingDeleteCategoryId;
+    state.customCategories = state.customCategories.filter((c) => c.id !== id);
+    writeJson(STORAGE_KEYS.customCategories, state.customCategories);
+    closeDeleteWalletModal();
+    renderCategoryModalList();
+    const currentType = $('transactionType')?.value;
+    if (currentType === 'EXPENSE' || currentType === 'INCOME') {
+      populateCategorySelect(currentType);
+    }
+    showToast('Custom category deleted');
+    return;
+  }
+
   if (state.isDeletingWallet || !state.pendingDeleteWalletId) return;
   triggerHaptic(10);
   const errEl = $('delete-wallet-error');
@@ -1504,18 +1549,93 @@ async function confirmDeleteWallet() {
   }
 }
 
-// Manage Categories Modal
+// Manage Categories Modal & Emoji/Color Pickers
+function renderEmojiGrid(filter = '') {
+  const container = $('emoji-grid-groups');
+  if (!container) return;
+  const current = $('category-emoji')?.value || '☕';
+  const q = filter.trim().toLowerCase();
+
+  const groups = q
+    ? CATEGORY_EMOJI_GROUPS.filter((g) => g.label.toLowerCase().includes(q) || g.items.some((e) => e.includes(q)))
+    : CATEGORY_EMOJI_GROUPS;
+
+  if (groups.length === 0) {
+    container.innerHTML = '<p class="muted" style="font-size:11px;padding:6px 2px;">Press Enter to use your pasted emoji.</p>';
+    return;
+  }
+
+  container.innerHTML = groups.map((group) => `
+    <div>
+      <p class="emoji-group-title">${escapeHtml(group.label)}</p>
+      <div class="emoji-grid">
+        ${group.items.map((emoji) => `
+          <button type="button" class="emoji-option ${emoji === current ? 'active' : ''}" data-emoji="${escapeHtml(emoji)}" aria-label="${escapeHtml(emoji)}">${escapeHtml(emoji)}</button>
+        `).join('')}
+      </div>
+    </div>
+  `).join('');
+}
+
+function toggleEmojiPopover(forceOpen) {
+  const popover = $('category-emoji-popover');
+  const trigger = $('category-emoji-trigger');
+  if (!popover || !trigger) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
+  popover.classList.toggle('hidden', !shouldOpen);
+  trigger.setAttribute('aria-expanded', String(shouldOpen));
+  if (shouldOpen) {
+    const customInput = $('category-emoji-custom');
+    if (customInput) customInput.value = '';
+    renderEmojiGrid('');
+    requestAnimationFrame(() => customInput?.focus());
+  }
+}
+
+function selectCategoryEmoji(emoji) {
+  const clean = (emoji || '☕').trim().slice(0, 8) || '☕';
+  $('category-emoji').value = clean;
+  const currentEl = $('category-emoji-current');
+  if (currentEl) currentEl.textContent = clean;
+  updateCategoryPreview();
+  toggleEmojiPopover(false);
+}
+
+function selectCategoryColor(color) {
+  const safe = sanitizeColor(color, '#30d158');
+  const colorInput = $('category-color');
+  if (colorInput) colorInput.value = safe;
+  document.querySelectorAll('.category-color-swatch').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.catColor.toLowerCase() === safe.toLowerCase());
+  });
+  updateCategoryPreview();
+}
+
+function updateCategoryPreview() {
+  const pill = $('category-preview-pill');
+  const textEl = $('category-preview-text');
+  if (!pill || !textEl) return;
+  const emoji = $('category-emoji')?.value || '☕';
+  const name = $('category-name')?.value.trim() || 'Preview';
+  const color = sanitizeColor($('category-color')?.value, '#30d158');
+  pill.style.setProperty('--cat-color', color);
+  textEl.textContent = `${emoji} ${name}`;
+}
+
 function openCategoryModal(defaultType = 'EXPENSE') {
   $('category-form')?.reset();
   $('category-type').value = defaultType === 'INCOME' ? 'INCOME' : 'EXPENSE';
-  $('category-emoji').value = '✦';
-  $('category-color').value = '#30d158';
+  selectCategoryEmoji('☕');
+  selectCategoryColor('#30d158');
+  toggleEmojiPopover(false);
   $('category-form-error').classList.add('hidden');
+  updateCategoryPreview();
   renderCategoryModalList();
   openModalElement('category-modal', 'category-name');
 }
 
 function closeCategoryModal() {
+  toggleEmojiPopover(false);
   closeModalElement('category-modal');
 }
 
@@ -1531,7 +1651,7 @@ function renderCategoryModalList() {
   container.innerHTML = state.customCategories.map((cat) => `
     <div class="wallet-list-item" style="--wallet-accent:${sanitizeColor(cat.color, '#30d158')}">
       <div class="wallet-list-info">
-        <strong>${escapeHtml(cat.emoji || '✦')} ${escapeHtml(cat.name)}</strong>
+        <strong>${escapeHtml(cat.emoji || '☕')} ${escapeHtml(cat.name)}</strong>
         <span>${escapeHtml(cat.type)}</span>
       </div>
       <div class="wallet-list-actions">
@@ -1541,15 +1661,16 @@ function renderCategoryModalList() {
   `).join('');
 }
 
-function handleCategorySubmit(event) {
+async function handleCategorySubmit(event) {
   event.preventDefault();
+  if (state.isSavingCategory) return;
   triggerHaptic(8);
   const errEl = $('category-form-error');
   errEl.classList.add('hidden');
 
   const name = $('category-name').value.trim();
   const type = $('category-type').value;
-  const emoji = ($('category-emoji').value || '✦').trim();
+  const emoji = ($('category-emoji').value || '☕').trim();
   const color = sanitizeColor($('category-color').value, '#30d158');
 
   if (!name) {
@@ -1566,34 +1687,36 @@ function handleCategorySubmit(event) {
     return;
   }
 
-  state.customCategories.push({
-    id: generateClientTxnId(),
-    name,
-    emoji,
-    type,
-    color
-  });
-  writeJson(STORAGE_KEYS.customCategories, state.customCategories);
+  const submitBtn = $('category-submit-btn');
+  state.isSavingCategory = true;
+  setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Adding...');
 
-  $('category-name').value = '';
-  renderCategoryModalList();
+  try {
+    state.customCategories.push({
+      id: generateClientTxnId(),
+      name,
+      emoji,
+      type,
+      color
+    });
+    writeJson(STORAGE_KEYS.customCategories, state.customCategories);
 
-  if ($('transactionType').value === type) {
-    populateCategorySelect(type, label);
+    $('category-name').value = '';
+    updateCategoryPreview();
+    renderCategoryModalList();
+
+    if ($('transactionType').value === type) {
+      populateCategorySelect(type, label);
+    }
+    showToast('Custom category added');
+  } finally {
+    state.isSavingCategory = false;
+    setButtonBusy(submitBtn, false, '', 'Add category <span>→</span>');
   }
-  showToast('Custom category added');
 }
 
 function handleDeleteCategory(id) {
-  triggerHaptic(8);
-  state.customCategories = state.customCategories.filter((c) => c.id !== id);
-  writeJson(STORAGE_KEYS.customCategories, state.customCategories);
-  renderCategoryModalList();
-  const currentType = $('transactionType')?.value;
-  if (currentType === 'EXPENSE' || currentType === 'INCOME') {
-    populateCategorySelect(currentType);
-  }
-  showToast('Custom category deleted');
+  openDeleteCategoryModal(id);
 }
 
 // Export CSV
@@ -1778,6 +1901,45 @@ function bindEvents() {
   $('close-category-modal').addEventListener('click', closeCategoryModal);
   $('cancel-category-modal').addEventListener('click', closeCategoryModal);
   $('category-form').addEventListener('submit', handleCategorySubmit);
+  $('category-name')?.addEventListener('input', updateCategoryPreview);
+  $('category-emoji-trigger')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerHaptic(8);
+    toggleEmojiPopover();
+  });
+  $('emoji-grid-groups')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.emoji-option');
+    if (btn) {
+      triggerHaptic(8);
+      selectCategoryEmoji(btn.dataset.emoji);
+    }
+  });
+  $('category-emoji-custom')?.addEventListener('input', (e) => {
+    renderEmojiGrid(e.target.value);
+  });
+  $('category-emoji-custom')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const val = e.target.value.trim();
+      if (val) selectCategoryEmoji(val);
+    }
+  });
+  $('category-color-row')?.addEventListener('click', (e) => {
+    const swatch = e.target.closest('.category-color-swatch');
+    if (swatch) {
+      triggerHaptic(8);
+      selectCategoryColor(swatch.dataset.catColor);
+    }
+  });
+  $('category-color')?.addEventListener('input', (e) => {
+    selectCategoryColor(e.target.value);
+  });
+  document.addEventListener('click', (e) => {
+    const popover = $('category-emoji-popover');
+    if (popover && !popover.classList.contains('hidden') && !e.target.closest('#emoji-picker-wrap')) {
+      toggleEmojiPopover(false);
+    }
+  });
   $('category-list').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-category]');
     if (delBtn) handleDeleteCategory(delBtn.dataset.deleteCategory);
@@ -1919,6 +2081,13 @@ function bindEvents() {
   document.addEventListener('keydown', (e) => {
     const openBackdrop = getOpenModalBackdrop();
     if (e.key === 'Escape') {
+      const emojiPopover = $('category-emoji-popover');
+      if (emojiPopover && !emojiPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleEmojiPopover(false);
+        $('category-emoji-trigger')?.focus();
+        return;
+      }
       if (openBackdrop) {
         e.preventDefault();
         closeModalElement(openBackdrop.id);

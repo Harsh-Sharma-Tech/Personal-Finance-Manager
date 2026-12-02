@@ -461,6 +461,10 @@
       <form id="category-form" class="wallet-form">
         <div class="wallet-form-head">
           <strong>Add custom category</strong>
+          <span class="category-preview-pill" id="category-preview-pill" style="--cat-color:#30d158">
+            <span class="preview-dot"></span>
+            <span id="category-preview-text">☕ Preview</span>
+          </span>
         </div>
         <div class="form-row">
           <div>
@@ -476,19 +480,35 @@
           </div>
         </div>
         <div class="form-row">
-          <div>
-            <label class="form-label" for="category-emoji">Emoji / Icon</label>
-            <input class="form-input" id="category-emoji" type="text" placeholder="☕" maxlength="4" value="✦">
+          <div class="emoji-picker-wrap" id="emoji-picker-wrap">
+            <label class="form-label" for="category-emoji-trigger">Emoji / Icon</label>
+            <input type="hidden" id="category-emoji" value="☕">
+            <button type="button" class="emoji-trigger-btn" id="category-emoji-trigger" aria-expanded="false" aria-controls="category-emoji-popover">
+              <span class="emoji-current" id="category-emoji-current">☕</span>
+              <span class="emoji-trigger-text">Choose icon</span>
+              <span class="emoji-chevron">▾</span>
+            </button>
+            <div class="emoji-popover hidden" id="category-emoji-popover" role="dialog" aria-label="Choose category icon">
+              <input type="text" class="form-input emoji-custom-input" id="category-emoji-custom" placeholder="Filter or paste custom emoji..." maxlength="8" aria-label="Filter or paste custom emoji">
+              <div class="emoji-grid-groups" id="emoji-grid-groups"></div>
+            </div>
           </div>
           <div>
             <label class="form-label" for="category-color">Color</label>
-            <input class="form-input category-color-input" id="category-color" type="color" value="#30d158">
+            <div class="category-color-row" id="category-color-row">
+              <button type="button" class="wallet-color-swatch category-color-swatch active" data-cat-color="#30d158" style="--swatch:#30d158" aria-label="Emerald"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
+              <input class="category-color-circle" id="category-color" type="color" value="#30d158" title="Custom color" aria-label="Custom category color">
+            </div>
           </div>
         </div>
         <p class="form-error hidden" id="category-form-error" role="alert"></p>
         <div class="modal-actions">
           <button type="button" class="secondary-button" id="cancel-category-modal">Close</button>
-          <button type="submit" class="primary-button">Add category <span>→</span></button>
+          <button type="submit" class="primary-button" id="category-submit-btn">Add category <span>→</span></button>
         </div>
       </form>
     </section>
