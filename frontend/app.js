@@ -90,6 +90,7 @@ const state = {
   pendingDeleteCategoryId: null,
   isSavingTransaction: false,
   isDeletingTransaction: false,
+  pendingDeleteTx: null,
   isSavingProfile: false,
   isAuthenticating: false,
   isOffline: !navigator.onLine,
@@ -169,7 +170,7 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
 }
 
 function getOpenModalBackdrop() {
-  const ids = ['delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  const ids = ['delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
   for (const id of ids) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) return el;
@@ -1395,35 +1396,92 @@ async function handleTransactionSubmit(event) {
   }
 }
 
-async function handleDeleteTransaction(id, isPending, triggerBtn = null) {
-  if (state.isDeletingTransaction) return;
+function openDeleteTxModal(id) {
+  const tx = getEffectiveTransactions().find((t) => String(t.id) === String(id));
+  if (!tx) return;
   triggerHaptic(8);
-  if (isPending) {
-    state.pendingTxns = state.pendingTxns.filter((t) => t.clientTxnId !== id);
+  state.pendingDeleteTx = tx;
+
+  const sign = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
+  $('delete-tx-summary').innerHTML = `
+    <div class="delete-tx-summary-left">
+      <strong>${escapeHtml(tx.description)}</strong>
+      <span>${escapeHtml(tx.category || tx.type)} · ${escapeHtml(tx.accountName || 'Wallet')}</span>
+    </div>
+    <div class="delete-tx-summary-right">
+      <strong>${sign}${formatCurrency(tx.amount)}</strong>
+      <span>${escapeHtml(formatDate(tx.date))}</span>
+    </div>
+  `;
+  $('delete-tx-error').classList.add('hidden');
+  setDeleteTxStep(1);
+  openModalElement('delete-tx-modal', 'cancel-delete-tx');
+}
+
+function setDeleteTxStep(step) {
+  const isStep2 = step === 2;
+  $('delete-tx-eyebrow').textContent = isStep2
+    ? 'STEP 2 OF 2 · FINAL CONFIRMATION'
+    : 'STEP 1 OF 2 · DELETE TRANSACTION';
+  $('deleteTxTitle').textContent = isStep2 ? 'Confirm permanent deletion' : 'Are you sure?';
+  $('delete-tx-message').textContent = isStep2
+    ? 'This will permanently remove the transaction and adjust your wallet balance. Confirm deletion?'
+    : 'Are you sure you want to delete this transaction?';
+
+  $('cancel-delete-tx').classList.toggle('hidden', isStep2);
+  $('continue-delete-tx').classList.toggle('hidden', isStep2);
+  $('back-delete-tx').classList.toggle('hidden', !isStep2);
+  $('confirm-delete-tx').classList.toggle('hidden', !isStep2);
+
+  if (isStep2) {
+    requestAnimationFrame(() => $('back-delete-tx')?.focus());
+  }
+}
+
+function closeDeleteTxModal() {
+  state.pendingDeleteTx = null;
+  setDeleteTxStep(1);
+  closeModalElement('delete-tx-modal');
+}
+
+async function confirmDeleteTx() {
+  if (state.isDeletingTransaction || !state.pendingDeleteTx) return;
+  triggerHaptic(10);
+  const tx = state.pendingDeleteTx;
+  const errEl = $('delete-tx-error');
+  errEl.classList.add('hidden');
+
+  if (tx.isPending) {
+    state.pendingTxns = state.pendingTxns.filter((t) => t.clientTxnId !== tx.id);
     writeJson(STORAGE_KEYS.pendingTxns, state.pendingTxns);
+    closeDeleteTxModal();
     renderAll();
     showToast('Pending transaction removed');
     return;
   }
 
   if (!navigator.onLine) {
-    showToast('Cannot delete synced transaction while offline.');
+    errEl.textContent = 'Connect to the internet to delete a synced transaction.';
+    errEl.classList.remove('hidden');
     return;
   }
 
+  const confirmBtn = $('confirm-delete-tx');
   state.isDeletingTransaction = true;
-  setButtonBusy(triggerBtn, true, '…');
+  setButtonBusy(confirmBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> Deleting...');
   try {
-    await apiRequest(`/api/transactions/${id}`, { method: 'DELETE' });
-    state.transactions = state.transactions.filter((t) => String(t.id) !== String(id));
+    await apiRequest(`/api/transactions/${tx.id}`, { method: 'DELETE' });
+    state.transactions = state.transactions.filter((t) => String(t.id) !== String(tx.id));
     writeJson(STORAGE_KEYS.transactions, state.transactions);
+    closeDeleteTxModal();
     await syncAndRefresh();
     showToast('Transaction deleted');
   } catch (err) {
-    showToast(err.message || 'Failed to delete transaction.');
+    errEl.textContent = err.message || 'Failed to delete transaction.';
+    errEl.classList.remove('hidden');
   } finally {
     state.isDeletingTransaction = false;
-    setButtonBusy(triggerBtn, false, '', '×');
+    setButtonBusy(confirmBtn, false, '', 'Delete permanently');
   }
 }
 
@@ -2284,11 +2342,26 @@ function bindEvents() {
   $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
 
   // Backdrop click closes any open modal
-  ['delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+  ['delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
-      if (e.target === $(id)) closeModalElement(id);
+      if (e.target === $(id)) {
+        if (id === 'delete-tx-modal') closeDeleteTxModal();
+        else closeModalElement(id);
+      }
     });
   });
+
+  $('cancel-delete-tx')?.addEventListener('click', closeDeleteTxModal);
+  $('close-delete-tx-modal')?.addEventListener('click', closeDeleteTxModal);
+  $('continue-delete-tx')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setDeleteTxStep(2);
+  });
+  $('back-delete-tx')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    setDeleteTxStep(1);
+  });
+  $('confirm-delete-tx')?.addEventListener('click', confirmDeleteTx);
 
   // Keypad tap-to-toggle, key clicks & direct input sync
   $('tx-amount-display')?.addEventListener('click', () => {
@@ -2330,7 +2403,8 @@ function bindEvents() {
       }
       if (openBackdrop) {
         e.preventDefault();
-        closeModalElement(openBackdrop.id);
+        if (openBackdrop.id === 'delete-tx-modal') closeDeleteTxModal();
+        else closeModalElement(openBackdrop.id);
       } else if ($('sidebar')?.classList.contains('open')) {
         toggleSidebar(false);
       }
@@ -2365,7 +2439,7 @@ function bindEvents() {
   $('transactionRows').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-tx]');
     if (!delBtn) return;
-    handleDeleteTransaction(delBtn.dataset.deleteTx, delBtn.dataset.pending === '1', delBtn);
+    openDeleteTxModal(delBtn.dataset.deleteTx);
   });
 
   $('mobile-bottom-nav').addEventListener('click', (e) => {

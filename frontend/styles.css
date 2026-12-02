@@ -2324,6 +2324,53 @@ tbody tr:last-child td {
   line-height: 1.5;
 }
 
+.delete-tx-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+  background: var(--panel2);
+  border: 0.5px solid var(--border);
+  border-radius: 14px;
+}
+
+.delete-tx-summary-left {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.delete-tx-summary-left strong {
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.delete-tx-summary-left span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.delete-tx-summary-right {
+  text-align: right;
+  display: grid;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.delete-tx-summary-right strong {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.delete-tx-summary-right span {
+  font-size: 10px;
+  color: var(--muted);
+}
+
 .danger-button {
   border: 0;
   background: var(--red);

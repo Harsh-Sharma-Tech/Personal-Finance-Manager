@@ -467,6 +467,29 @@
     </section>
   </div>
 
+  <!-- Two-Step Delete Transaction Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="delete-tx-modal" role="presentation">
+    <section class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="deleteTxTitle" aria-describedby="delete-tx-message">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow" id="delete-tx-eyebrow">STEP 1 OF 2 · DELETE TRANSACTION</p>
+          <h2 id="deleteTxTitle">Are you sure?</h2>
+        </div>
+        <button class="icon-button close-button" id="close-delete-tx-modal" aria-label="Close">×</button>
+      </div>
+      <div class="delete-tx-summary" id="delete-tx-summary"></div>
+      <p class="confirm-message" id="delete-tx-message">Are you sure you want to delete this transaction?</p>
+      <p class="form-error hidden" id="delete-tx-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" id="cancel-delete-tx">Cancel</button>
+        <button type="button" class="primary-button" id="continue-delete-tx">Yes, continue</button>
+        <button type="button" class="secondary-button hidden" id="back-delete-tx">Go back</button>
+        <button type="button" class="danger-button hidden" id="confirm-delete-tx">Delete permanently</button>
+      </div>
+    </section>
+  </div>
+
   <!-- Manage Categories Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="category-modal" role="presentation">
     <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
