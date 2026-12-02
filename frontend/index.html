@@ -509,13 +509,31 @@
 
             <div class="form-row">
               <div>
-                <label class="form-label" for="wallet-initial-balance">Initial Balance (₹)</label>
-                <input class="form-input" id="wallet-initial-balance" type="number" step="0.01" placeholder="0.00" value="0">
+                <label class="form-label" id="wallet-initial-balance-label">Initial Balance (₹)</label>
+                <input type="hidden" id="wallet-initial-balance" value="0">
+                <button type="button" class="form-input amount-tap-field" id="wallet-initial-balance-btn" aria-labelledby="wallet-initial-balance-label">₹0</button>
               </div>
               <div>
-                <label class="form-label" for="wallet-threshold">Low Balance Alert (₹)</label>
-                <input class="form-input" id="wallet-threshold" type="number" min="0" step="0.01" placeholder="Optional">
+                <label class="form-label" id="wallet-threshold-label">Low Balance Alert (₹)</label>
+                <input type="hidden" id="wallet-threshold" value="">
+                <button type="button" class="form-input amount-tap-field" id="wallet-threshold-btn" aria-labelledby="wallet-threshold-label">Optional</button>
               </div>
+            </div>
+
+            <div class="tx-keypad hidden" id="wallet-keypad" role="group" aria-label="Wallet amount keypad">
+              <button type="button" class="keypad-key" data-wallet-key="1">1</button>
+              <button type="button" class="keypad-key" data-wallet-key="2">2</button>
+              <button type="button" class="keypad-key" data-wallet-key="3">3</button>
+              <button type="button" class="keypad-key" data-wallet-key="4">4</button>
+              <button type="button" class="keypad-key" data-wallet-key="5">5</button>
+              <button type="button" class="keypad-key" data-wallet-key="6">6</button>
+              <button type="button" class="keypad-key" data-wallet-key="7">7</button>
+              <button type="button" class="keypad-key" data-wallet-key="8">8</button>
+              <button type="button" class="keypad-key" data-wallet-key="9">9</button>
+              <button type="button" class="keypad-key" data-wallet-key=".">.</button>
+              <button type="button" class="keypad-key" data-wallet-key="0">0</button>
+              <button type="button" class="keypad-key keypad-backspace" data-wallet-key="backspace" aria-label="Backspace">⌫</button>
+              <button type="button" class="keypad-key keypad-done" data-wallet-key="done">Done</button>
             </div>
 
             <p class="form-error hidden" id="wallet-form-error" role="alert"></p>
@@ -775,9 +793,15 @@
   <div class="color-popover hidden" id="shared-color-popover" role="dialog" aria-label="Choose custom color">
     <div class="color-popover-head">
       <span class="color-popover-title">Custom Color</span>
-      <span class="color-popover-preview-dot" id="color-popover-preview"></span>
+      <span class="color-popover-preview-pill" id="color-popover-preview-pill">
+        <span class="color-popover-preview-dot" id="color-popover-preview"></span>
+        <span id="color-popover-hex-label">#30d158</span>
+      </span>
     </div>
-    <div class="color-popover-grid" id="color-popover-grid"></div>
+    <div class="color-spectrum-box" id="color-spectrum-box" role="slider" aria-label="Color saturation and brightness" tabindex="0">
+      <span class="color-spectrum-handle" id="color-spectrum-handle"></span>
+    </div>
+    <input type="range" class="color-hue-slider" id="color-hue-slider" min="0" max="360" value="142" aria-label="Color hue">
     <div class="color-popover-hex-row">
       <input type="text" class="form-input color-hex-input" id="color-popover-hex" placeholder="#30d158" maxlength="7" aria-label="Hex color code">
       <button type="button" class="primary-button color-apply-btn" id="color-popover-apply">Apply</button>

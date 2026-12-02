@@ -116,6 +116,10 @@ const state = {
   sidebarCollapsed: localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === '1',
   keypadValue: '',
   debtKeypadValue: '',
+  walletKeypadField: null,
+  walletInitialRaw: '0',
+  walletThresholdRaw: '',
+  colorHsv: { h: 142, s: 0.77, v: 0.82 },
   calendarYear: new Date().getFullYear(),
   calendarMonth: new Date().getMonth(),
   debtCalYear: new Date().getFullYear(),
@@ -1644,6 +1648,73 @@ function closeWalletModal() {
   closeModalElement('wallet-modal');
 }
 
+function setWalletFieldAmount(field, raw) {
+  const isInitial = field === 'initial';
+  const hiddenInput = $(isInitial ? 'wallet-initial-balance' : 'wallet-threshold');
+  const btn = $(isInitial ? 'wallet-initial-balance-btn' : 'wallet-threshold-btn');
+
+  if (isInitial) {
+    state.walletInitialRaw = raw;
+    const numeric = raw === '' || raw === '.' ? '0' : raw;
+    if (hiddenInput) hiddenInput.value = numeric;
+    if (btn) {
+      btn.textContent = formatKeypadDisplay(raw || '0');
+      btn.classList.remove('is-muted');
+    }
+  } else {
+    state.walletThresholdRaw = raw;
+    const numeric = raw === '' || raw === '.' ? '' : raw;
+    if (hiddenInput) hiddenInput.value = numeric;
+    if (btn) {
+      btn.textContent = numeric ? formatKeypadDisplay(raw) : 'Optional';
+      btn.classList.toggle('is-muted', !numeric);
+    }
+  }
+}
+
+function openWalletKeypad(field) {
+  state.walletKeypadField = field;
+  const keypad = $('wallet-keypad');
+  if (keypad) keypad.classList.remove('hidden');
+  $('wallet-initial-balance-btn')?.classList.toggle('is-active', field === 'initial');
+  $('wallet-threshold-btn')?.classList.toggle('is-active', field === 'threshold');
+}
+
+function closeWalletKeypad() {
+  state.walletKeypadField = null;
+  $('wallet-keypad')?.classList.add('hidden');
+  $('wallet-initial-balance-btn')?.classList.remove('is-active');
+  $('wallet-threshold-btn')?.classList.remove('is-active');
+}
+
+function handleWalletKeypadInput(key) {
+  triggerHaptic(8);
+  if (key === 'done') {
+    closeWalletKeypad();
+    return;
+  }
+  const field = state.walletKeypadField || 'initial';
+  let next = field === 'initial' ? (state.walletInitialRaw || '') : (state.walletThresholdRaw || '');
+
+  if (key === 'backspace') {
+    next = next.slice(0, -1);
+  } else if (key === 'clear') {
+    next = '';
+  } else if (key === '.') {
+    if (next.includes('.')) return;
+    next = next === '' ? '0.' : `${next}.`;
+  } else if (/^\d$/.test(key)) {
+    const [, dec = ''] = next.split('.');
+    if (next.includes('.') && dec.length >= 2) return;
+    if (next === '0') next = key;
+    else if (next.length < 10) next = next + key;
+  } else {
+    return;
+  }
+
+  setWalletFieldAmount(field, next);
+}
+
 function resetWalletForm(defaultType = 'WALLET') {
   const idEl = $('wallet-id');
   const titleEl = $('wallet-form-title');
@@ -1651,8 +1722,6 @@ function resetWalletForm(defaultType = 'WALLET') {
   const resetBtn = $('wallet-reset-btn');
   const nameEl = $('wallet-name');
   const typeEl = $('wallet-type');
-  const balEl = $('wallet-initial-balance');
-  const threshEl = $('wallet-threshold');
   const errEl = $('wallet-form-error');
 
   if (idEl) idEl.value = '';
@@ -1661,9 +1730,10 @@ function resetWalletForm(defaultType = 'WALLET') {
   if (resetBtn) resetBtn.classList.add('hidden');
   if (nameEl) nameEl.value = '';
   if (typeEl) typeEl.value = defaultType || 'WALLET';
-  if (balEl) balEl.value = '0';
-  if (threshEl) threshEl.value = '';
   if (errEl) errEl.classList.add('hidden');
+  setWalletFieldAmount('initial', '0');
+  setWalletFieldAmount('threshold', '');
+  closeWalletKeypad();
   selectWalletColor('#34d399');
 }
 
@@ -1741,8 +1811,9 @@ function startEditWallet(id) {
   $('wallet-reset-btn').classList.remove('hidden');
   $('wallet-name').value = acc.name;
   $('wallet-type').value = acc.type || 'WALLET';
-  $('wallet-initial-balance').value = acc.initialBalance ?? 0;
-  $('wallet-threshold').value = acc.lowBalanceThreshold ?? '';
+  setWalletFieldAmount('initial', acc.initialBalance != null ? String(acc.initialBalance) : '0');
+  setWalletFieldAmount('threshold', acc.lowBalanceThreshold != null ? String(acc.lowBalanceThreshold) : '');
+  closeWalletKeypad();
   selectWalletColor(acc.color || '#34d399');
   setWalletModalTab('form', true);
 }
@@ -1978,15 +2049,70 @@ function selectCategoryColor(color) {
   updateCategoryPreview();
 }
 
-// Shared Custom Dark-Mode Color Popover
-function renderColorPopoverGrid(activeHex) {
-  const grid = $('color-popover-grid');
-  if (!grid) return;
-  const current = (activeHex || '').toLowerCase();
-  grid.innerHTML = EXTENDED_COLOR_PALETTE.map((hex) => {
-    const isActive = hex.toLowerCase() === current;
-    return `<button type="button" class="color-grid-swatch ${isActive ? 'active' : ''}" data-palette-color="${hex}" style="--swatch:${hex}" aria-label="${hex}">${isActive ? '✓' : ''}</button>`;
-  }).join('');
+// Shared Custom Dark-Mode 2D Spectrum Color Popover
+function hsvToHex(h, s, v) {
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r1 = 0; let g1 = 0; let b1 = 0;
+  if (h < 60) { r1 = c; g1 = x; }
+  else if (h < 120) { r1 = x; g1 = c; }
+  else if (h < 180) { g1 = c; b1 = x; }
+  else if (h < 240) { g1 = x; b1 = c; }
+  else if (h < 300) { r1 = x; b1 = c; }
+  else { r1 = c; b1 = x; }
+  const toHex = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`;
+}
+
+function hexToHsv(hex) {
+  const norm = normalizeHexColor(hex) || '#30d158';
+  const r = parseInt(norm.slice(1, 3), 16) / 255;
+  const g = parseInt(norm.slice(3, 5), 16) / 255;
+  const b = parseInt(norm.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h = Math.round(h * 60);
+    if (h < 0) h += 360;
+  }
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  return { h, s, v };
+}
+
+function syncSpectrumVisuals(updateHexInput = true) {
+  const { h, s, v } = state.colorHsv;
+  const hex = hsvToHex(h, s, v);
+  const pureHue = hsvToHex(h, 1, 1);
+
+  const box = $('color-spectrum-box');
+  const handle = $('color-spectrum-handle');
+  const slider = $('color-hue-slider');
+  const previewDot = $('color-popover-preview');
+  const hexLabel = $('color-popover-hex-label');
+  const hexInput = $('color-popover-hex');
+
+  if (box) box.style.setProperty('--spec-hue', pureHue);
+  if (handle) {
+    handle.style.left = `${(s * 100).toFixed(1)}%`;
+    handle.style.top = `${((1 - v) * 100).toFixed(1)}%`;
+  }
+  if (slider) slider.value = String(Math.round(h));
+  if (previewDot) previewDot.style.background = hex;
+  if (hexLabel) hexLabel.textContent = hex;
+  if (updateHexInput && hexInput) hexInput.value = hex;
+
+  if (state.colorPickerTarget === 'wallet') {
+    selectWalletColor(hex);
+  } else if (state.colorPickerTarget === 'category') {
+    selectCategoryColor(hex);
+  }
 }
 
 function openColorPopover(target, triggerBtn) {
@@ -2004,16 +2130,14 @@ function openColorPopover(target, triggerBtn) {
     ? ($('wallet-color')?.value || '#34d399')
     : ($('category-color')?.value || '#30d158');
 
-  renderColorPopoverGrid(currentHex);
-  const hexInput = $('color-popover-hex');
-  const previewDot = $('color-popover-preview');
-  if (hexInput) hexInput.value = currentHex;
-  if (previewDot) previewDot.style.background = currentHex;
+  state.colorHsv = hexToHsv(currentHex);
 
   popover.classList.remove('hidden');
+  syncSpectrumVisuals(true);
+
   const rect = triggerBtn.getBoundingClientRect();
   const popW = 256;
-  const popH = popover.offsetHeight || 220;
+  const popH = popover.offsetHeight || 295;
 
   let left = rect.left - popW + rect.width;
   if (left < 12) left = 12;
@@ -2027,7 +2151,6 @@ function openColorPopover(target, triggerBtn) {
 
   $('wallet-custom-color-btn')?.setAttribute('aria-expanded', String(target === 'wallet'));
   $('category-custom-color-btn')?.setAttribute('aria-expanded', String(target === 'category'));
-  requestAnimationFrame(() => hexInput?.focus());
 }
 
 function closeColorPopover() {
@@ -3201,17 +3324,60 @@ function bindEvents() {
     openColorPopover('category', e.currentTarget);
   });
 
-  $('color-popover-grid')?.addEventListener('click', (e) => {
-    const swatch = e.target.closest('.color-grid-swatch[data-palette-color]');
-    if (!swatch) return;
+  $('wallet-initial-balance-btn')?.addEventListener('click', () => {
     triggerHaptic(8);
-    applyColorToTarget(swatch.dataset.paletteColor);
+    openWalletKeypad('initial');
+  });
+
+  $('wallet-threshold-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    openWalletKeypad('threshold');
+  });
+
+  $('wallet-keypad')?.addEventListener('click', (e) => {
+    const keyBtn = e.target.closest('.keypad-key[data-wallet-key]');
+    if (keyBtn) handleWalletKeypadInput(keyBtn.dataset.walletKey);
+  });
+
+  const spectrumBox = $('color-spectrum-box');
+  let isDraggingSpectrum = false;
+  const updateSpectrumFromPointer = (clientX, clientY) => {
+    if (!spectrumBox) return;
+    const rect = spectrumBox.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const s = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const v = Math.max(0, Math.min(1, 1 - (clientY - rect.top) / rect.height));
+    state.colorHsv.s = s;
+    state.colorHsv.v = v;
+    syncSpectrumVisuals(true);
+  };
+
+  spectrumBox?.addEventListener('pointerdown', (e) => {
+    isDraggingSpectrum = true;
+    spectrumBox.setPointerCapture?.(e.pointerId);
+    updateSpectrumFromPointer(e.clientX, e.clientY);
+  });
+
+  spectrumBox?.addEventListener('pointermove', (e) => {
+    if (!isDraggingSpectrum) return;
+    updateSpectrumFromPointer(e.clientX, e.clientY);
+  });
+
+  spectrumBox?.addEventListener('pointerup', () => {
+    isDraggingSpectrum = false;
+  });
+
+  $('color-hue-slider')?.addEventListener('input', (e) => {
+    state.colorHsv.h = Number(e.target.value) || 0;
+    syncSpectrumVisuals(true);
   });
 
   $('color-popover-hex')?.addEventListener('input', (e) => {
     const norm = normalizeHexColor(e.target.value);
-    const preview = $('color-popover-preview');
-    if (norm && preview) preview.style.background = norm;
+    if (norm) {
+      state.colorHsv = hexToHsv(norm);
+      syncSpectrumVisuals(false);
+    }
   });
 
   $('color-popover-hex')?.addEventListener('keydown', (e) => {
@@ -3397,12 +3563,15 @@ function bindEvents() {
 
     const isTxOpen = !$('modalBackdrop')?.classList.contains('hidden');
     const isDebtOpen = !$('debt-modal')?.classList.contains('hidden');
-    if (!isTxOpen && !isDebtOpen) return;
+    const isWalletKeypadOpen = !$('wallet-modal')?.classList.contains('hidden') && !$('wallet-keypad')?.classList.contains('hidden');
+    if (!isTxOpen && !isDebtOpen && !isWalletKeypadOpen) return;
     const activeTag = document.activeElement?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') {
       if (document.activeElement?.id !== 'transactionAmount' && document.activeElement?.id !== 'debt-amount') return;
     }
-    const handler = isDebtOpen ? handleDebtKeypadInput : handleKeypadInput;
+    const handler = isDebtOpen
+      ? handleDebtKeypadInput
+      : (isWalletKeypadOpen ? handleWalletKeypadInput : handleKeypadInput);
     if (/^\d$/.test(e.key) || e.key === '.') {
       e.preventDefault();
       handler(e.key);
