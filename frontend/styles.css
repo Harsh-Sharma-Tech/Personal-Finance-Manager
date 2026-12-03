@@ -658,42 +658,111 @@ html:not(.has-session) #app-shell {
   gap: 12px;
 }
 
-/* Live Sync Pill */
-.live-indicator {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text);
+/* Compact Circular Sync Badge & Popover */
+.sync-status-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sync-status-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 0.5px solid var(--border);
   background: var(--panel2);
   box-shadow: var(--specular);
+  color: var(--text);
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.16s var(--spring), background 0.16s ease;
+}
+
+.sync-status-btn:active {
+  transform: scale(0.92);
+}
+
+.sync-status-dot,
+.sync-popover-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.65);
+  flex-shrink: 0;
+}
+
+.sync-status-btn[data-sync="syncing"] .sync-status-dot,
+.sync-status-popover[data-sync="syncing"] .sync-popover-dot {
+  background: #ffd60a;
+  box-shadow: 0 0 8px rgba(255, 214, 10, 0.6);
+  animation: syncPulse 1s ease-in-out infinite;
+}
+
+.sync-status-btn[data-sync="offline"] {
+  color: var(--orange);
+  background: var(--orange-soft);
+  border-color: rgba(255, 159, 10, 0.35);
+}
+
+.sync-status-btn[data-sync="offline"] .sync-status-dot,
+.sync-status-popover[data-sync="offline"] .sync-popover-dot {
+  background: var(--orange);
+  box-shadow: 0 0 8px rgba(255, 159, 10, 0.55);
+}
+
+.sync-status-count {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-status-popover {
+  position: fixed;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
   padding: 6px 12px;
   border-radius: 999px;
+  background: var(--panel2);
+  border: 0.5px solid var(--border);
+  box-shadow: var(--specular), 0 12px 28px rgba(0, 0, 0, 0.42);
+  color: var(--text);
   display: inline-flex;
   align-items: center;
   gap: 7px;
+  z-index: 95;
 }
 
-.live-indicator i,
+.sync-status-popover[data-sync="offline"] {
+  color: var(--orange);
+  background: #261b0e;
+  border-color: rgba(255, 159, 10, 0.35);
+}
+
+:root[data-theme="light"] .sync-status-popover[data-sync="offline"] {
+  background: #fff7ed;
+}
+
+@keyframes syncPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.72); opacity: 0.55; }
+}
+
 .sample-label i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 9px var(--accent-glow);
-}
-
-.live-indicator[data-sync="syncing"] i {
-  background: #ffd60a;
-  box-shadow: 0 0 9px rgba(255, 214, 10, 0.55);
-}
-
-.live-indicator[data-sync="offline"] {
-  color: var(--orange);
-  background: var(--orange-soft);
-}
-
-.live-indicator[data-sync="offline"] i {
-  background: var(--orange);
-  box-shadow: 0 0 8px rgba(255, 159, 10, 0.5);
 }
 
 .icon-button {

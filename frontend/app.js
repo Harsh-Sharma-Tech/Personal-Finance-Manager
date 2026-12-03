@@ -592,14 +592,53 @@ function deduplicatePendingQueue() {
   writeJson(STORAGE_KEYS.pendingTxns, cleaned);
 }
 
+let syncPopoverTimer = null;
+
+function positionSyncStatusPopover() {
+  const popover = $('sync-status-popover');
+  const btn = $('sync-status-btn');
+  if (!popover || !btn || popover.classList.contains('hidden')) return;
+  const rect = btn.getBoundingClientRect();
+  const popWidth = popover.offsetWidth || 180;
+  const left = Math.min(
+    Math.max(12, rect.right - popWidth),
+    Math.max(12, window.innerWidth - popWidth - 12)
+  );
+  const top = rect.bottom + 8;
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
+function toggleSyncStatusPopover(forceOpen) {
+  const popover = $('sync-status-popover');
+  const btn = $('sync-status-btn');
+  if (!popover || !btn) return;
+  if (syncPopoverTimer) {
+    clearTimeout(syncPopoverTimer);
+    syncPopoverTimer = null;
+  }
+  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
+  popover.classList.toggle('hidden', !shouldOpen);
+  btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+  if (shouldOpen) {
+    requestAnimationFrame(positionSyncStatusPopover);
+    syncPopoverTimer = setTimeout(() => {
+      toggleSyncStatusPopover(false);
+    }, 3500);
+  }
+}
+
 function updateSyncBadge() {
-  const badge = $('sync-status');
+  const btn = $('sync-status-btn');
+  const dotEl = btn?.querySelector('.sync-status-dot');
+  const countEl = $('sync-status-count');
+  const popover = $('sync-status-popover');
+  const popoverTextEl = $('sync-status-popover-text');
   const storageLabel = $('storage-label');
   const resyncBtn = $('resync-btn');
-  if (!badge) return;
+  if (!btn) return;
 
   const pendingCount = state.pendingTxns.length;
-  const textEl = badge.querySelector('.sync-text');
 
   if (resyncBtn) {
     resyncBtn.classList.toggle('is-syncing', state.isSyncing);
@@ -607,27 +646,40 @@ function updateSyncBadge() {
     resyncBtn.setAttribute('aria-busy', state.isSyncing ? 'true' : 'false');
   }
 
+  let syncState = 'synced';
+  let popoverText = 'Synced · Up to date';
+  let showCount = false;
+
   if (state.isSyncing) {
-    badge.dataset.sync = 'syncing';
-    textEl.textContent = 'Syncing...';
+    syncState = 'syncing';
+    popoverText = 'Syncing with Moneta Cloud...';
     if (storageLabel) storageLabel.innerHTML = '<i></i> Syncing with Moneta Cloud...';
-    return;
-  }
-
-  if (state.isOffline || !navigator.onLine || pendingCount > 0) {
-    badge.dataset.sync = 'offline';
-    textEl.textContent = pendingCount > 0 ? `Offline · ${pendingCount} pending` : 'Offline';
-    if (storageLabel) {
-      storageLabel.innerHTML = pendingCount > 0
-        ? `<i></i> Offline queue · ${pendingCount} pending`
-        : '<i></i> Cached locally · Offline';
+  } else if (state.isOffline || !navigator.onLine || pendingCount > 0) {
+    syncState = 'offline';
+    if (pendingCount > 0) {
+      showCount = true;
+      popoverText = `Offline · ${pendingCount} pending update${pendingCount === 1 ? '' : 's'}`;
+      if (storageLabel) storageLabel.innerHTML = `<i></i> Offline queue · ${pendingCount} pending`;
+    } else {
+      popoverText = 'Offline · All changes saved locally';
+      if (storageLabel) storageLabel.innerHTML = '<i></i> Cached locally · Offline';
     }
-    return;
+  } else {
+    if (storageLabel) storageLabel.innerHTML = '<i></i> Synced with Moneta Cloud';
   }
 
-  badge.dataset.sync = 'synced';
-  textEl.textContent = 'Synced';
-  if (storageLabel) storageLabel.innerHTML = '<i></i> Synced with Moneta Cloud';
+  btn.dataset.sync = syncState;
+  btn.setAttribute('aria-label', `Sync status: ${popoverText}`);
+  if (dotEl) dotEl.classList.toggle('hidden', showCount);
+  if (countEl) {
+    countEl.classList.toggle('hidden', !showCount);
+    countEl.textContent = showCount ? String(pendingCount) : '';
+  }
+  if (popover) popover.dataset.sync = syncState;
+  if (popoverTextEl) popoverTextEl.textContent = popoverText;
+  if (popover && !popover.classList.contains('hidden')) {
+    requestAnimationFrame(positionSyncStatusPopover);
+  }
 }
 
 async function syncAndRefresh(manual = false) {
@@ -4029,6 +4081,13 @@ function bindEvents() {
         $('history-wallet-filter-btn')?.focus();
         return;
       }
+      const syncStatusPopover = $('sync-status-popover');
+      if (syncStatusPopover && !syncStatusPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleSyncStatusPopover(false);
+        $('sync-status-btn')?.focus();
+        return;
+      }
       if (openBackdrop) {
         e.preventDefault();
         if (openBackdrop.id === 'delete-tx-modal') closeDeleteTxModal();
@@ -4110,9 +4169,24 @@ function bindEvents() {
     renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
   });
 
-  window.addEventListener('resize', positionHistoryWalletPopover);
+  window.addEventListener('resize', () => {
+    positionHistoryWalletPopover();
+    positionSyncStatusPopover();
+  });
+
+  $('sync-status-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerHaptic(8);
+    toggleSyncStatusPopover();
+  });
 
   document.addEventListener('click', (e) => {
+    const syncWrap = $('sync-status-wrap');
+    const syncPopover = $('sync-status-popover');
+    if (syncWrap && syncPopover && !syncPopover.classList.contains('hidden') && !syncWrap.contains(e.target)) {
+      toggleSyncStatusPopover(false);
+    }
+
     const wrap = $('history-wallet-filter-wrap');
     const popover = $('history-wallet-popover');
     if (!wrap || !popover || popover.classList.contains('hidden')) return;

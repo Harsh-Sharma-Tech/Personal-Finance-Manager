@@ -151,7 +151,25 @@
         </button>
         <div class="breadcrumb"><strong id="pageTitle">Overview</strong></div>
         <div class="topbar-actions">
-          <span class="live-indicator" id="sync-status" data-sync="synced"><i></i> <span class="sync-text">Synced</span></span>
+          <div class="sync-status-wrap" id="sync-status-wrap">
+            <button
+              type="button"
+              class="sync-status-btn"
+              id="sync-status-btn"
+              data-sync="synced"
+              aria-label="Sync status: Synced · Up to date"
+              aria-expanded="false"
+              aria-controls="sync-status-popover"
+              title="Sync status"
+            >
+              <span class="sync-status-dot" aria-hidden="true"></span>
+              <span class="sync-status-count hidden" id="sync-status-count" aria-hidden="true"></span>
+            </button>
+            <div class="sync-status-popover hidden" id="sync-status-popover" data-sync="synced" role="status">
+              <span class="sync-popover-dot" aria-hidden="true"></span>
+              <span id="sync-status-popover-text">Synced · Up to date</span>
+            </div>
+          </div>
           <button type="button" class="resync-btn" id="resync-btn" aria-label="Sync now" title="Sync now">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
