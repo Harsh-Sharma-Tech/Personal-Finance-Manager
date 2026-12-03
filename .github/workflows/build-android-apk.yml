@@ -39,7 +39,7 @@ jobs:
       - name: Install frontend dependencies & sync Capacitor
         working-directory: frontend
         run: |
-          npm ci
+          npm ci || npm install
           npm run sync:web
           npx cap sync android
 
