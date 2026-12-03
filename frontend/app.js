@@ -90,6 +90,7 @@ const state = {
   debtFilter: 'all',
   activeView: 'overview',
   selectedAccountId: 'all',
+  historyWalletIds: [],
   authMode: 'login',
   isSyncing: false,
   pendingResync: false,
@@ -429,6 +430,7 @@ function clearSession() {
   state.pendingTxns = [];
   state.debts = [];
   state.selectedAccountId = 'all';
+  state.historyWalletIds = [];
   localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.user);
   localStorage.removeItem(STORAGE_KEYS.accounts);
@@ -771,11 +773,14 @@ function renderAll() {
   ) {
     state.selectedAccountId = 'all';
   }
+  const validAccountIds = new Set(accounts.map((a) => Number(a.id)));
+  state.historyWalletIds = state.historyWalletIds.filter((id) => validAccountIds.has(Number(id)));
 
   const allTxns = getEffectiveTransactions();
   const scopedTxns = getScopedTransactions(allTxns);
 
   renderWalletStrip(accounts);
+  renderHistoryWalletPopover(accounts);
   renderSummary(accounts, scopedTxns);
   renderBarChart(scopedTxns);
   renderDonutChart(scopedTxns);
@@ -1056,11 +1061,75 @@ function renderDonutChart(scopedTxns) {
   }
 }
 
-function renderTransactionsTable(scopedTxns) {
+function updateHistoryWalletFilterLabel(accounts = getEffectiveAccounts()) {
+  const labelEl = $('history-wallet-filter-label');
+  if (!labelEl) return;
+  const selected = state.historyWalletIds;
+  if (!selected.length || (accounts.length > 0 && selected.length >= accounts.length)) {
+    labelEl.textContent = 'All Wallets';
+    return;
+  }
+  if (selected.length === 1) {
+    const match = accounts.find((a) => Number(a.id) === Number(selected[0]));
+    labelEl.textContent = match ? match.name : '1 Wallet';
+    return;
+  }
+  labelEl.textContent = `${selected.length} Wallets`;
+}
+
+function renderHistoryWalletPopover(accounts = getEffectiveAccounts()) {
+  const popover = $('history-wallet-popover');
+  if (!popover) return;
+  const selectedSet = new Set(state.historyWalletIds.map(Number));
+  const allSelected = selectedSet.size === 0 || (accounts.length > 0 && selectedSet.size >= accounts.length);
+
+  const allOptionHtml = `
+    <label class="history-wallet-option">
+      <input type="checkbox" data-wallet-filter="all" ${allSelected ? 'checked' : ''} />
+      <span>All Wallets</span>
+    </label>
+  `;
+
+  const walletOptionsHtml = accounts.map((acc) => {
+    const idNum = Number(acc.id);
+    const checked = !allSelected && selectedSet.has(idNum);
+    return `
+      <label class="history-wallet-option">
+        <input type="checkbox" data-wallet-filter="${idNum}" ${checked ? 'checked' : ''} />
+        <span class="history-wallet-dot" style="background:${sanitizeColor(acc.color)}"></span>
+        <span>${escapeHtml(acc.name)}</span>
+      </label>
+    `;
+  }).join('');
+
+  popover.innerHTML = accounts.length
+    ? `${allOptionHtml}<div class="history-wallet-divider"></div>${walletOptionsHtml}`
+    : allOptionHtml;
+
+  updateHistoryWalletFilterLabel(accounts);
+}
+
+function toggleHistoryWalletPopover(forceOpen) {
+  const popover = $('history-wallet-popover');
+  const btn = $('history-wallet-filter-btn');
+  if (!popover || !btn) return;
+  const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
+  popover.classList.toggle('hidden', !shouldOpen);
+  btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+}
+
+function getFilteredHistoryTransactions(scopedTxnsInput) {
+  const scopedTxns = scopedTxnsInput || getScopedTransactions(getEffectiveTransactions());
   const query = ($('searchInput')?.value || '').trim().toLowerCase();
   const typeFilter = $('typeFilter')?.value || 'all';
+  const selectedWalletIds = state.historyWalletIds.map(Number);
 
   const filtered = scopedTxns.filter((tx) => {
+    if (selectedWalletIds.length > 0) {
+      const fromMatch = selectedWalletIds.includes(Number(tx.accountId));
+      const toMatch = tx.toAccountId != null && selectedWalletIds.includes(Number(tx.toAccountId));
+      if (!fromMatch && !toMatch) return false;
+    }
     if (typeFilter !== 'all' && tx.type !== typeFilter) return false;
     if (!query) return true;
     return (
@@ -1071,9 +1140,52 @@ function renderTransactionsTable(scopedTxns) {
     );
   });
 
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let totalTransfer = 0;
+  for (const tx of filtered) {
+    const amt = Number(tx.amount) || 0;
+    if (tx.type === 'INCOME') totalIncome += amt;
+    else if (tx.type === 'EXPENSE') totalExpense += amt;
+    else if (tx.type === 'TRANSFER') totalTransfer += amt;
+  }
+
+  return {
+    filtered,
+    query,
+    typeFilter,
+    selectedWalletIds,
+    totalIncome,
+    totalExpense,
+    totalTransfer,
+    netFlow: totalIncome - totalExpense
+  };
+}
+
+function renderHistorySummaryTotals(stats) {
+  const summaryEl = $('history-summary-totals');
+  if (!summaryEl) return;
+  if (!stats || stats.filtered.length === 0) {
+    summaryEl.innerHTML = '';
+    return;
+  }
+  const netSign = stats.netFlow >= 0 ? '+' : '-';
+  const netCls = stats.netFlow >= 0 ? 'history-sum-in' : 'history-sum-out';
+  summaryEl.innerHTML = `
+    <span>Inflow: <strong class="history-sum-in">+${escapeHtml(formatCurrency(stats.totalIncome))}</strong></span>
+    <span>Outflow: <strong class="history-sum-out">-${escapeHtml(formatCurrency(stats.totalExpense))}</strong></span>
+    <span>Net: <strong class="${netCls}">${netSign}${escapeHtml(formatCurrency(Math.abs(stats.netFlow)))}</strong></span>
+  `;
+}
+
+function renderTransactionsTable(scopedTxns) {
+  const stats = getFilteredHistoryTransactions(scopedTxns);
+  const { filtered } = stats;
+
   const tbody = $('transactionRows');
   const emptyState = $('emptyState');
   $('transactionCount').textContent = `Showing ${filtered.length} transaction${filtered.length === 1 ? '' : 's'}`;
+  renderHistorySummaryTotals(stats);
 
   if (filtered.length === 0) {
     tbody.innerHTML = '';
@@ -2324,7 +2436,7 @@ function handleDeleteCategory(id) {
 // Export CSV
 function exportTransactionsCsv() {
   triggerHaptic(8);
-  const txns = getScopedTransactions(getEffectiveTransactions());
+  const { filtered: txns } = getFilteredHistoryTransactions();
   if (txns.length === 0) {
     showToast('No transactions to export.');
     return;
@@ -2354,6 +2466,181 @@ function exportTransactionsCsv() {
   link.remove();
   URL.revokeObjectURL(url);
   showToast(`Exported ${txns.length} transactions`);
+}
+
+// Export PDF
+async function exportTransactionsPdf() {
+  triggerHaptic(8);
+  const stats = getFilteredHistoryTransactions();
+  const { filtered: txns, query, typeFilter, selectedWalletIds, totalIncome, totalExpense, netFlow } = stats;
+  if (txns.length === 0) {
+    showToast('No transactions to export.');
+    return;
+  }
+
+  const jsPDFCtor = window.jspdf?.jsPDF;
+  if (!jsPDFCtor) {
+    showToast('PDF export library failed to load.');
+    return;
+  }
+
+  const formatPdfAmount = (amt, prefix = '') => {
+    const num = Number(amt) || 0;
+    const formatted = new Intl.NumberFormat('en-IN', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(num);
+    return `${prefix}INR ${formatted}`;
+  };
+
+  const accounts = getEffectiveAccounts();
+  let walletSummary = 'All Wallets';
+  if (selectedWalletIds.length > 0 && selectedWalletIds.length < accounts.length) {
+    const names = selectedWalletIds
+      .map((id) => accounts.find((a) => Number(a.id) === Number(id))?.name)
+      .filter(Boolean);
+    if (names.length) walletSummary = names.join(', ');
+  } else if (state.selectedAccountId !== 'all') {
+    const activeAcc = accounts.find((a) => Number(a.id) === Number(state.selectedAccountId));
+    if (activeAcc) walletSummary = activeAcc.name;
+  }
+
+  const filterParts = [
+    `Wallets: ${walletSummary}`,
+    `Type: ${typeFilter === 'all' ? 'All Types' : typeFilter}`
+  ];
+  if (query) filterParts.push(`Search: "${query}"`);
+
+  const doc = new jsPDFCtor({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const margin = 40;
+
+  // Report Header
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Moneta - Transaction History Report', margin, 44);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9.5);
+  doc.setTextColor(71, 85, 105);
+  const holder = state.user?.fullName || 'Moneta User';
+  const generatedAt = new Date().toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+  doc.text(`Account Holder: ${holder}   |   Generated: ${generatedAt}`, margin, 62);
+  doc.text(`Active Filters: ${filterParts.join('  |  ')}`, margin, 77, { maxWidth: pageWidth - margin * 2 });
+
+  // Summary Strip
+  const stripY = 96;
+  const stripW = pageWidth - margin * 2;
+  doc.setFillColor(241, 245, 249);
+  doc.roundedRect(margin, stripY, stripW, 44, 6, 6, 'F');
+
+  const colW = stripW / 4;
+  const netPrefix = netFlow >= 0 ? '+' : '-';
+  const summaryItems = [
+    { label: 'TOTAL TRANSACTIONS', value: String(txns.length) },
+    { label: 'TOTAL INCOME', value: formatPdfAmount(totalIncome, '+') },
+    { label: 'TOTAL EXPENSES', value: formatPdfAmount(totalExpense, '-') },
+    { label: 'NET FLOW', value: formatPdfAmount(Math.abs(netFlow), netPrefix) }
+  ];
+
+  summaryItems.forEach((item, idx) => {
+    const x = margin + colW * idx + 10;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(item.label, x, stripY + 16);
+    doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
+    doc.text(item.value, x, stripY + 32);
+  });
+
+  // Transaction Table
+  const tableRows = txns.map((tx) => {
+    const walletLabel = tx.type === 'TRANSFER' && tx.toAccountName
+      ? `${tx.accountName || 'Wallet'} -> ${tx.toAccountName}`
+      : (tx.accountName || 'Wallet');
+    const amountPrefix = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
+    const desc = `${tx.description || ''}${tx.isPending ? ' (pending)' : ''}`;
+    return [
+      formatDate(tx.date) || tx.date || '',
+      tx.type || '',
+      tx.category || 'General',
+      walletLabel,
+      desc,
+      formatPdfAmount(tx.amount, amountPrefix)
+    ];
+  });
+
+  doc.autoTable({
+    startY: stripY + 58,
+    margin: { left: margin, right: margin },
+    head: [['Date', 'Type', 'Category', 'Wallet', 'Description', 'Amount']],
+    body: tableRows,
+    styles: {
+      font: 'helvetica',
+      fontSize: 8.5,
+      cellPadding: 6,
+      textColor: [30, 41, 59],
+      overflow: 'linebreak'
+    },
+    headStyles: {
+      fillColor: [15, 23, 42],
+      textColor: [248, 250, 252],
+      fontStyle: 'bold'
+    },
+    alternateRowStyles: {
+      fillColor: [248, 250, 252]
+    },
+    columnStyles: {
+      0: { cellWidth: 68 },
+      1: { cellWidth: 56 },
+      2: { cellWidth: 74 },
+      3: { cellWidth: 96 },
+      4: { cellWidth: 'auto' },
+      5: { cellWidth: 88, halign: 'right', fontStyle: 'bold' }
+    }
+  });
+
+  const fileName = `Moneta_History_${new Date().toISOString().slice(0, 10)}.pdf`;
+  const isNative = Boolean(window.Capacitor?.isNativePlatform?.());
+  const Filesystem = window.Capacitor?.Plugins?.Filesystem;
+  const Share = window.Capacitor?.Plugins?.Share;
+
+  if (isNative && Filesystem && Share) {
+    try {
+      const dataUri = doc.output('datauristring');
+      const base64 = dataUri.split(',')[1];
+      const writeRes = await Filesystem.writeFile({
+        path: fileName,
+        data: base64,
+        directory: 'CACHE'
+      });
+      await Share.share({
+        title: fileName,
+        text: 'Moneta Transaction History Report',
+        url: writeRes.uri,
+        dialogTitle: 'Save or Share PDF'
+      });
+      showToast(`Prepared ${fileName}`);
+      return;
+    } catch (err) {
+      if (err?.message && /cancel/i.test(err.message)) {
+        return;
+      }
+      showToast(`Could not share PDF: ${err?.message || 'Unknown error'}`);
+      return;
+    }
+  }
+
+  doc.save(fileName);
+  showToast(`Exported ${fileName}`);
 }
 
 // Friends & IOUs View & Modals
@@ -3587,6 +3874,13 @@ function bindEvents() {
         $('category-emoji-trigger')?.focus();
         return;
       }
+      const historyWalletPopover = $('history-wallet-popover');
+      if (historyWalletPopover && !historyWalletPopover.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleHistoryWalletPopover(false);
+        $('history-wallet-filter-btn')?.focus();
+        return;
+      }
       if (openBackdrop) {
         e.preventDefault();
         if (openBackdrop.id === 'delete-tx-modal') closeDeleteTxModal();
@@ -3627,6 +3921,52 @@ function bindEvents() {
   $('periodSelect').addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
   $('searchInput').addEventListener('input', () => renderTransactionsTable(getScopedTransactions(getEffectiveTransactions())));
   $('typeFilter').addEventListener('change', () => renderTransactionsTable(getScopedTransactions(getEffectiveTransactions())));
+
+  $('history-wallet-filter-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    triggerHaptic(8);
+    toggleHistoryWalletPopover();
+  });
+
+  $('history-wallet-popover')?.addEventListener('change', (e) => {
+    const input = e.target.closest('input[data-wallet-filter]');
+    if (!input) return;
+    triggerHaptic(8);
+    const val = input.dataset.walletFilter;
+    const accounts = getEffectiveAccounts();
+    if (val === 'all') {
+      state.historyWalletIds = [];
+    } else {
+      const idNum = Number(val);
+      const next = new Set(state.historyWalletIds.map(Number));
+      if (input.checked) {
+        next.add(idNum);
+      } else {
+        next.delete(idNum);
+      }
+      if (accounts.length > 0 && next.size >= accounts.length) {
+        state.historyWalletIds = [];
+      } else {
+        state.historyWalletIds = Array.from(next);
+      }
+    }
+    renderHistoryWalletPopover(accounts);
+    renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
+  });
+
+  document.addEventListener('click', (e) => {
+    const wrap = $('history-wallet-filter-wrap');
+    const popover = $('history-wallet-popover');
+    if (!wrap || !popover || popover.classList.contains('hidden')) return;
+    if (!wrap.contains(e.target)) {
+      toggleHistoryWalletPopover(false);
+    }
+  });
+
+  $('history-export-csv-btn')?.addEventListener('click', exportTransactionsCsv);
+  $('history-export-pdf-btn')?.addEventListener('click', () => {
+    exportTransactionsPdf();
+  });
 
   $('transactionRows').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-tx]');
