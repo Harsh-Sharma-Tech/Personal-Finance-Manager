@@ -101,6 +101,8 @@ const state = {
   activeView: 'overview',
   selectedAccountId: 'all',
   historyWalletIds: [],
+  visibleTxLimit: 15,
+  pendingExportFormat: null,
   authMode: 'login',
   isSyncing: false,
   pendingResync: false,
@@ -204,7 +206,7 @@ function animateValue(el, start, end, duration = 320, formatter = formatCurrency
 }
 
 function getOpenModalBackdrop() {
-  const ids = ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
+  const ids = ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'];
   for (const id of ids) {
     const el = $(id);
     if (el && !el.classList.contains('hidden')) return el;
@@ -441,6 +443,8 @@ function clearSession() {
   state.debts = [];
   state.selectedAccountId = 'all';
   state.historyWalletIds = [];
+  state.visibleTxLimit = 15;
+  state.pendingExportFormat = null;
   localStorage.removeItem(STORAGE_KEYS.token);
   localStorage.removeItem(STORAGE_KEYS.user);
   localStorage.removeItem(STORAGE_KEYS.accounts);
@@ -1127,6 +1131,21 @@ function renderHistoryWalletPopover(accounts = getEffectiveAccounts()) {
   updateHistoryWalletFilterLabel(accounts);
 }
 
+function positionHistoryWalletPopover() {
+  const popover = $('history-wallet-popover');
+  const btn = $('history-wallet-filter-btn');
+  if (!popover || !btn || popover.classList.contains('hidden')) return;
+  const rect = btn.getBoundingClientRect();
+  const popWidth = Math.max(224, popover.offsetWidth || 224);
+  const left = Math.min(
+    Math.max(12, rect.right - popWidth),
+    Math.max(12, window.innerWidth - popWidth - 12)
+  );
+  const top = Math.min(rect.bottom + 8, Math.max(12, window.innerHeight - 270));
+  popover.style.left = `${left}px`;
+  popover.style.top = `${top}px`;
+}
+
 function toggleHistoryWalletPopover(forceOpen) {
   const popover = $('history-wallet-popover');
   const btn = $('history-wallet-filter-btn');
@@ -1134,6 +1153,9 @@ function toggleHistoryWalletPopover(forceOpen) {
   const shouldOpen = forceOpen !== undefined ? forceOpen : popover.classList.contains('hidden');
   popover.classList.toggle('hidden', !shouldOpen);
   btn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+  if (shouldOpen) {
+    requestAnimationFrame(positionHistoryWalletPopover);
+  }
 }
 
 function getFilteredHistoryTransactions(scopedTxnsInput) {
@@ -1202,17 +1224,24 @@ function renderTransactionsTable(scopedTxns) {
 
   const tbody = $('transactionRows');
   const emptyState = $('emptyState');
-  $('transactionCount').textContent = `Showing ${filtered.length} transaction${filtered.length === 1 ? '' : 's'}`;
+  const paginationEl = $('tx-pagination');
+  const showMoreBtn = $('tx-show-more-btn');
+  const visibleRows = filtered.slice(0, state.visibleTxLimit);
+
+  $('transactionCount').textContent = filtered.length > visibleRows.length
+    ? `Showing ${visibleRows.length} of ${filtered.length} transactions`
+    : `Showing ${filtered.length} transaction${filtered.length === 1 ? '' : 's'}`;
   renderHistorySummaryTotals(stats);
 
   if (filtered.length === 0) {
     tbody.innerHTML = '';
     emptyState.classList.remove('hidden');
+    paginationEl?.classList.add('hidden');
     return;
   }
 
   emptyState.classList.add('hidden');
-  tbody.innerHTML = filtered.map((tx) => {
+  tbody.innerHTML = visibleRows.map((tx) => {
     const typeLower = (tx.type || 'EXPENSE').toLowerCase();
     const icon = tx.type === 'INCOME' ? '↙' : tx.type === 'TRANSFER' ? '⇄' : '↗';
     const sign = tx.type === 'INCOME' ? '+' : tx.type === 'TRANSFER' ? '' : '-';
@@ -1228,17 +1257,25 @@ function renderTransactionsTable(scopedTxns) {
             <span>${escapeHtml(tx.description)}${tx.isPending ? ' <em class="muted">(pending)</em>' : ''}</span>
           </div>
         </td>
+        <td class="amount-cell ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</td>
         <td>${escapeHtml(accountLabel)}</td>
         <td><span class="category-pill">${escapeHtml(tx.category || 'General')}</span></td>
         <td>${escapeHtml(formatDate(tx.date))}</td>
         <td><span class="type-label ${escapeHtml(typeLower)}">${escapeHtml(tx.type)}</span></td>
-        <td class="amount-cell ${escapeHtml(typeLower)}">${sign}${formatCurrency(tx.amount)}</td>
         <td>
           <button type="button" class="row-menu" data-delete-tx="${escapeHtml(String(tx.id))}" data-pending="${tx.isPending ? '1' : '0'}" title="Delete transaction" aria-label="Delete transaction">×</button>
         </td>
       </tr>
     `;
   }).join('');
+
+  if (paginationEl && showMoreBtn) {
+    const hasMore = filtered.length > visibleRows.length;
+    paginationEl.classList.toggle('hidden', !hasMore);
+    if (hasMore) {
+      showMoreBtn.textContent = `Show more (${visibleRows.length} of ${filtered.length} shown)`;
+    }
+  }
 }
 
 // Apple-Cash Numeric Keypad Logic
@@ -1603,8 +1640,12 @@ async function handleTransactionSubmit(event) {
       writeJson(STORAGE_KEYS.user, state.user);
     }
 
+    state.visibleTxLimit = 15;
     closeTransactionModal();
     renderAll();
+    requestAnimationFrame(() => {
+      $('transactions')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
 
     if (navigator.onLine) {
       await syncAndRefresh();
@@ -2449,6 +2490,79 @@ async function handleCategorySubmit(event) {
 
 function handleDeleteCategory(id) {
   openDeleteCategoryModal(id);
+}
+
+function getExportFilterSummary(stats) {
+  const accounts = getEffectiveAccounts();
+  let walletSummary = 'All Wallets';
+  if (stats.selectedWalletIds.length > 0 && stats.selectedWalletIds.length < accounts.length) {
+    const names = stats.selectedWalletIds
+      .map((id) => accounts.find((a) => Number(a.id) === Number(id))?.name)
+      .filter(Boolean);
+    if (names.length) walletSummary = names.join(', ');
+  } else if (state.selectedAccountId !== 'all') {
+    const activeAcc = accounts.find((a) => Number(a.id) === Number(state.selectedAccountId));
+    if (activeAcc) walletSummary = activeAcc.name;
+  }
+  const typeLabel = stats.typeFilter === 'all' ? 'All types' : stats.typeFilter;
+  return { walletSummary, typeLabel };
+}
+
+function requestExport(format) {
+  triggerHaptic(8);
+  const stats = getFilteredHistoryTransactions();
+  if (stats.filtered.length === 0) {
+    showToast('No transactions to export.');
+    return;
+  }
+
+  state.pendingExportFormat = format === 'pdf' ? 'pdf' : 'csv';
+  const formatUpper = state.pendingExportFormat.toUpperCase();
+  const { walletSummary, typeLabel } = getExportFilterSummary(stats);
+  const count = stats.filtered.length;
+  const countLabel = `${count} transaction${count === 1 ? '' : 's'}`;
+
+  const eyebrowEl = $('export-confirm-eyebrow');
+  const titleEl = $('exportConfirmTitle');
+  const msgEl = $('export-confirm-message');
+  const summaryEl = $('export-confirm-summary');
+  const confirmBtn = $('confirm-export-btn');
+
+  if (eyebrowEl) eyebrowEl.textContent = `EXPORT ${formatUpper} REPORT`;
+  if (titleEl) titleEl.textContent = `Export ${formatUpper}?`;
+  if (msgEl) {
+    msgEl.textContent = `Export ${formatUpper} report for ${walletSummary} (${countLabel})?`;
+  }
+  if (summaryEl) {
+    summaryEl.innerHTML = `
+      <div class="delete-tx-summary-left">
+        <strong>${escapeHtml(walletSummary)}</strong>
+        <span>Type: ${escapeHtml(typeLabel)}${stats.query ? ` · Search: "${escapeHtml(stats.query)}"` : ''}</span>
+      </div>
+      <div class="delete-tx-summary-right">
+        <strong>${escapeHtml(countLabel)}</strong>
+        <span>${escapeHtml(formatUpper)}</span>
+      </div>
+    `;
+  }
+  if (confirmBtn) confirmBtn.innerHTML = `Export ${formatUpper} <span>→</span>`;
+
+  openModalElement('export-confirm-modal', 'confirm-export-btn');
+}
+
+function closeExportConfirmModal() {
+  state.pendingExportFormat = null;
+  closeModalElement('export-confirm-modal');
+}
+
+function confirmExportAction() {
+  const format = state.pendingExportFormat;
+  closeExportConfirmModal();
+  if (format === 'pdf') {
+    exportTransactionsPdf();
+  } else if (format === 'csv') {
+    exportTransactionsCsv();
+  }
 }
 
 // Export CSV
@@ -3327,9 +3441,13 @@ function bindEvents() {
     triggerHaptic(8);
     openCategoryModal();
   });
-  $('export-csv-btn').addEventListener('click', () => {
+  $('export-pdf-btn')?.addEventListener('click', () => {
     if (window.innerWidth <= 767) toggleSidebar(false);
-    exportTransactionsCsv();
+    requestExport('pdf');
+  });
+  $('export-csv-btn')?.addEventListener('click', () => {
+    if (window.innerWidth <= 767) toggleSidebar(false);
+    requestExport('csv');
   });
 
   $('open-new-category-btn').addEventListener('click', () => {
@@ -3528,6 +3646,7 @@ function bindEvents() {
     triggerHaptic(8);
     const rawId = card.dataset.accountId;
     state.selectedAccountId = rawId === 'all' ? 'all' : Number(rawId);
+    state.visibleTxLimit = 15;
     renderAll();
     requestAnimationFrame(() => scrollWalletCardIntoView(rawId));
   };
@@ -3820,14 +3939,19 @@ function bindEvents() {
   $('cal-next-month')?.addEventListener('click', () => shiftCalendarMonth(1));
 
   // Backdrop click closes any open modal
-  ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
+  ['settle-debt-modal', 'debt-modal', 'delete-tx-modal', 'export-confirm-modal', 'delete-wallet-modal', 'modalBackdrop', 'wallet-modal', 'category-modal', 'profile-modal'].forEach((id) => {
     $(id)?.addEventListener('click', (e) => {
       if (e.target === $(id)) {
         if (id === 'delete-tx-modal') closeDeleteTxModal();
+        else if (id === 'export-confirm-modal') closeExportConfirmModal();
         else closeModalElement(id);
       }
     });
   });
+
+  $('cancel-export-confirm')?.addEventListener('click', closeExportConfirmModal);
+  $('close-export-confirm')?.addEventListener('click', closeExportConfirmModal);
+  $('confirm-export-btn')?.addEventListener('click', confirmExportAction);
 
   $('cancel-delete-tx')?.addEventListener('click', closeDeleteTxModal);
   $('close-delete-tx-modal')?.addEventListener('click', closeDeleteTxModal);
@@ -3902,6 +4026,7 @@ function bindEvents() {
       if (openBackdrop) {
         e.preventDefault();
         if (openBackdrop.id === 'delete-tx-modal') closeDeleteTxModal();
+        else if (openBackdrop.id === 'export-confirm-modal') closeExportConfirmModal();
         else closeModalElement(openBackdrop.id);
       } else if ($('sidebar')?.classList.contains('open')) {
         toggleSidebar(false);
@@ -3937,8 +4062,14 @@ function bindEvents() {
   });
 
   $('periodSelect').addEventListener('change', () => renderBarChart(getScopedTransactions(getEffectiveTransactions())));
-  $('searchInput').addEventListener('input', () => renderTransactionsTable(getScopedTransactions(getEffectiveTransactions())));
-  $('typeFilter').addEventListener('change', () => renderTransactionsTable(getScopedTransactions(getEffectiveTransactions())));
+  $('searchInput').addEventListener('input', () => {
+    state.visibleTxLimit = 15;
+    renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
+  });
+  $('typeFilter').addEventListener('change', () => {
+    state.visibleTxLimit = 15;
+    renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
+  });
 
   $('history-wallet-filter-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -3968,9 +4099,12 @@ function bindEvents() {
         state.historyWalletIds = Array.from(next);
       }
     }
+    state.visibleTxLimit = 15;
     renderHistoryWalletPopover(accounts);
     renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
   });
+
+  window.addEventListener('resize', positionHistoryWalletPopover);
 
   document.addEventListener('click', (e) => {
     const wrap = $('history-wallet-filter-wrap');
@@ -3981,10 +4115,14 @@ function bindEvents() {
     }
   });
 
-  $('history-export-csv-btn')?.addEventListener('click', exportTransactionsCsv);
-  $('history-export-pdf-btn')?.addEventListener('click', () => {
-    exportTransactionsPdf();
+  $('tx-show-more-btn')?.addEventListener('click', () => {
+    triggerHaptic(8);
+    state.visibleTxLimit += 15;
+    renderTransactionsTable(getScopedTransactions(getEffectiveTransactions()));
   });
+
+  $('history-export-csv-btn')?.addEventListener('click', () => requestExport('csv'));
+  $('history-export-pdf-btn')?.addEventListener('click', () => requestExport('pdf'));
 
   $('transactionRows').addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-tx]');

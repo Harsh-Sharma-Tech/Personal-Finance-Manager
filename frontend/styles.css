@@ -1527,15 +1527,28 @@ button[aria-busy="true"] {
 .table-actions {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  max-width: 100%;
+}
+
+.table-actions::-webkit-scrollbar {
+  display: none;
 }
 
 .history-wallet-filter {
   position: relative;
+  flex-shrink: 0;
 }
 
 .history-wallet-pill {
+  height: 33px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font: 500 11px var(--font);
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1544,9 +1557,9 @@ button[aria-busy="true"] {
 }
 
 .history-wallet-popover {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
+  position: fixed;
+  top: 0;
+  left: 0;
   min-width: 224px;
   max-height: 260px;
   overflow-y: auto;
@@ -1555,7 +1568,7 @@ button[aria-busy="true"] {
   border-radius: 14px;
   padding: 8px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.65);
-  z-index: 60;
+  z-index: 90;
   display: grid;
   gap: 4px;
 }
@@ -1616,6 +1629,8 @@ button[aria-busy="true"] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .history-summary-strip {
@@ -1632,6 +1647,8 @@ button[aria-busy="true"] {
 .search-box {
   height: 33px;
   width: 200px;
+  min-width: 165px;
+  flex: 1 0 165px;
   background: var(--panel2);
   box-shadow: var(--specular);
   border-radius: 10px;
@@ -1659,8 +1676,44 @@ button[aria-busy="true"] {
   color: var(--muted);
 }
 
+.history-type-filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .filter-select {
   height: 33px;
+  padding: 0 26px 0 12px;
+  border-radius: 10px;
+  font: 500 11px var(--font);
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+
+.history-type-caret {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 11px;
+  line-height: 1;
+  color: var(--text);
+  pointer-events: none;
+}
+
+.table-pagination {
+  display: flex;
+  justify-content: center;
+  padding: 14px 0 4px;
+}
+
+.show-more-btn {
+  min-height: 34px;
+  padding: 0 16px;
+  font-size: 12px;
 }
 
 .table-wrap {
@@ -3453,18 +3506,25 @@ tbody tr:last-child td {
     font-size: 16px;
   }
   .select-control,
-  .filter-select {
+  .filter-select,
+  .history-wallet-pill {
     font-size: 12px;
-    padding: 6px 10px;
+    padding: 0 12px;
     height: 34px;
     max-width: none;
     flex-shrink: 0;
   }
+  .filter-select {
+    padding-right: 26px;
+  }
+  .history-export-btn {
+    height: 34px;
+  }
   .search-box {
     height: 34px;
     padding: 0 10px;
-    flex: 1;
-    min-width: 0;
+    flex: 1 0 165px;
+    min-width: 165px;
   }
   .search-box input {
     font-size: 12px;
