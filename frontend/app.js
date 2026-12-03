@@ -2943,6 +2943,7 @@ function toggleSidebar(open) {
   sidebar.classList.toggle('open', shouldOpen);
   overlay.classList.toggle('hidden', !shouldOpen);
   syncSidebarToggleAria(shouldOpen);
+  $('mobile-themes-btn')?.classList.toggle('active', shouldOpen);
 }
 
 // Event Listeners & Boot
@@ -3636,7 +3637,8 @@ function bindEvents() {
       return;
     }
     if (action === 'themes') {
-      toggleSidebar(true);
+      const isOpen = $('sidebar')?.classList.contains('open');
+      toggleSidebar(!isOpen);
       return;
     }
 
