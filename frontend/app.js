@@ -575,15 +575,16 @@ function deduplicatePendingQueue() {
 function updateSyncBadge() {
   const badge = $('sync-status');
   const storageLabel = $('storage-label');
-  const refreshBtn = $('refresh-sync-btn');
+  const resyncBtn = $('resync-btn');
   if (!badge) return;
 
   const pendingCount = state.pendingTxns.length;
   const textEl = badge.querySelector('.sync-text');
 
-  if (refreshBtn) {
-    refreshBtn.classList.toggle('is-syncing', state.isSyncing);
-    refreshBtn.disabled = state.isSyncing;
+  if (resyncBtn) {
+    resyncBtn.classList.toggle('is-syncing', state.isSyncing);
+    resyncBtn.disabled = state.isSyncing;
+    resyncBtn.setAttribute('aria-busy', state.isSyncing ? 'true' : 'false');
   }
 
   if (state.isSyncing) {
@@ -627,6 +628,9 @@ async function syncAndRefresh(manual = false) {
   state.isOffline = false;
   updateSyncBadge();
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 60000);
+
   try {
     deduplicatePendingQueue();
 
@@ -644,7 +648,8 @@ async function syncAndRefresh(manual = false) {
 
       const syncRes = await apiRequest('/api/transactions/sync', {
         method: 'POST',
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
+        signal: controller.signal
       });
 
       state.pendingTxns = [];
@@ -659,10 +664,10 @@ async function syncAndRefresh(manual = false) {
     }
 
     const [accounts, transactions, user, debtRes] = await Promise.all([
-      apiRequest('/api/accounts'),
-      apiRequest('/api/transactions'),
-      apiRequest('/api/users/me'),
-      apiRequest('/api/debts').catch(() => null)
+      apiRequest('/api/accounts', { signal: controller.signal }),
+      apiRequest('/api/transactions', { signal: controller.signal }),
+      apiRequest('/api/users/me', { signal: controller.signal }),
+      apiRequest('/api/debts', { signal: controller.signal }).catch(() => null)
     ]);
 
     state.accounts = Array.isArray(accounts) ? accounts : [];
@@ -683,10 +688,13 @@ async function syncAndRefresh(manual = false) {
     if (manual) showToast('Synced with Moneta Cloud');
   } catch (err) {
     state.isOffline = true;
-    if (manual || err.status >= 500) {
+    if (err && (err.isTimeoutError || err.name === 'AbortError')) {
+      showToast('Sync timed out while waking server — please tap Sync again.');
+    } else if (manual || err.status >= 500) {
       showToast(err.message || 'Sync failed — using cached data.');
     }
   } finally {
+    clearTimeout(timeoutId);
     state.isSyncing = false;
     updateSyncBadge();
     renderAll();
@@ -3289,7 +3297,7 @@ function bindEvents() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   });
   $('sidebar-overlay').addEventListener('click', () => toggleSidebar(false));
-  $('refresh-sync-btn').addEventListener('click', () => {
+  $('resync-btn')?.addEventListener('click', () => {
     triggerHaptic(8);
     syncAndRefresh(true);
   });

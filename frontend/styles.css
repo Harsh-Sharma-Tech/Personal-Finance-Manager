@@ -230,6 +230,11 @@ button[aria-busy="true"] {
   to { transform: rotate(360deg); }
 }
 
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
 /* Auth Screen */
 .auth-view {
   min-height: 100vh;
@@ -695,6 +700,39 @@ button[aria-busy="true"] {
   font-size: 16px;
   display: grid;
   place-items: center;
+}
+
+.resync-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  border: 0.5px solid var(--border);
+  background: var(--surface-2, var(--panel2));
+  box-shadow: var(--specular);
+  color: var(--text);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.16s var(--spring), background 0.16s ease, color 0.16s ease;
+}
+
+.resync-btn:hover:not(:disabled) {
+  background: var(--panel);
+  color: var(--text-strong);
+}
+
+.resync-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+
+.resync-btn.is-syncing {
+  color: var(--accent);
+}
+
+.resync-btn.is-syncing svg {
+  animation: spin 0.75s linear infinite;
 }
 
 .top-avatar {
