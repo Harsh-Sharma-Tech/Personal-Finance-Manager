@@ -201,10 +201,17 @@ function getOpenModalBackdrop() {
   return null;
 }
 
+function updateBodyScrollLock() {
+  const modalOpen = Boolean(getOpenModalBackdrop());
+  const mobileDrawerOpen = window.innerWidth <= 767 && Boolean($('sidebar')?.classList.contains('open'));
+  document.body.classList.toggle('scroll-locked', modalOpen || mobileDrawerOpen);
+}
+
 function updateSheetBackdropState() {
   const shell = $('app-shell');
   if (!shell) return;
   shell.classList.toggle('sheet-open', Boolean(getOpenModalBackdrop()));
+  updateBodyScrollLock();
 }
 
 function openModalElement(backdropId, focusTargetId) {
@@ -2944,6 +2951,7 @@ function toggleSidebar(open) {
   overlay.classList.toggle('hidden', !shouldOpen);
   syncSidebarToggleAria(shouldOpen);
   $('mobile-themes-btn')?.classList.toggle('active', shouldOpen);
+  updateBodyScrollLock();
 }
 
 // Event Listeners & Boot

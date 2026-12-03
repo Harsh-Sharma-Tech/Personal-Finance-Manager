@@ -123,7 +123,7 @@
 
 html {
   scroll-behavior: smooth;
-  overflow-x: hidden;
+  height: auto;
 }
 
 body {
@@ -133,10 +133,16 @@ body {
   font-family: var(--font);
   font-size: 14px;
   -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   overscroll-behavior-y: contain;
   padding-bottom: env(safe-area-inset-bottom);
   transition: background-color 0.25s var(--spring), color 0.25s var(--spring);
+}
+
+body.scroll-locked {
+  overflow: hidden;
 }
 
 button,
@@ -303,6 +309,7 @@ button[aria-busy="true"] {
 /* App Shell & Sheet Scale-Back */
 .app-shell {
   min-height: 100vh;
+  overflow-x: clip;
   transition: transform 0.36s var(--spring), filter 0.36s var(--spring), border-radius 0.36s var(--spring);
   transform-origin: center top;
 }
@@ -857,6 +864,8 @@ button[aria-busy="true"] {
   flex-wrap: nowrap;
   gap: 14px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
   scroll-behavior: smooth;
   scroll-snap-type: x proximity;
   scroll-padding-inline: 12px;
@@ -3265,7 +3274,8 @@ tbody tr:last-child td {
   }
   .main-content {
     margin-left: 0;
-    padding: 0 16px calc(98px + env(safe-area-inset-bottom));
+    padding: 0 16px calc(96px + env(safe-area-inset-bottom));
+    touch-action: pan-y;
   }
   .topbar {
     min-height: calc(58px + env(safe-area-inset-top));
