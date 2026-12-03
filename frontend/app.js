@@ -233,10 +233,13 @@ function openModalElement(backdropId, focusTargetId) {
   state.lastFocusedEl = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   backdrop.classList.remove('hidden');
   updateSheetBackdropState();
-  requestAnimationFrame(() => {
-    const target = focusTargetId ? $(focusTargetId) : backdrop.querySelector('button, input, select');
-    target?.focus();
-  });
+  const isTouchDevice = window.matchMedia?.('(pointer: coarse)').matches;
+  if (!isTouchDevice) {
+    requestAnimationFrame(() => {
+      const target = focusTargetId ? $(focusTargetId) : backdrop.querySelector('button, input, select');
+      target?.focus();
+    });
+  }
 }
 
 function closeModalElement(backdropId) {
@@ -451,10 +454,12 @@ function clearSession() {
   localStorage.removeItem(STORAGE_KEYS.transactions);
   localStorage.removeItem(STORAGE_KEYS.pendingTxns);
   localStorage.removeItem(STORAGE_KEYS.debts);
+  document.documentElement.classList.remove('has-session');
 }
 
 // Auth Views
 function showAuthView(errorMessage = '') {
+  document.documentElement.classList.remove('has-session');
   const authView = $('auth-view');
   const appShell = $('app-shell');
   appShell.classList.add('hidden');
@@ -472,6 +477,7 @@ function showAuthView(errorMessage = '') {
 }
 
 function showAppShell() {
+  document.documentElement.classList.add('has-session');
   $('auth-view').classList.add('hidden');
   const appShell = $('app-shell');
   appShell.classList.remove('hidden');
