@@ -199,12 +199,14 @@ button[aria-busy="true"] {
 }
 
 .btn-spinner {
-  width: 13px;
-  height: 13px;
+  width: 16px;
+  height: 16px;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
   display: inline-block;
+  font-size: 0;
+  line-height: 0;
   animation: syncSpin 0.7s linear infinite;
   flex-shrink: 0;
 }
@@ -797,9 +799,14 @@ button[aria-busy="true"] {
   transform: translateY(-1px);
 }
 
-.primary-button span {
+.primary-button span:not(.btn-spinner) {
   font-size: 16px;
   line-height: 10px;
+}
+
+.auth-submit span:not(.btn-spinner) {
+  font-size: 14px;
+  line-height: 1.2;
 }
 
 /* Physical Apple-Wallet Card Carousel */
