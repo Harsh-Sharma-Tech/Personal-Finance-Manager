@@ -1,4 +1,14 @@
-const API_BASE = 'https://moneta-backend-ckiu.onrender.com';
+const API_BASE = (() => {
+  try {
+    const param = new URLSearchParams(window.location.search).get('api');
+    if (param && /^https?:\/\//i.test(param.trim())) {
+      return param.trim().replace(/\/+$/, '');
+    }
+  } catch {
+    // Ignore malformed query string
+  }
+  return 'https://moneta-backend-ckiu.onrender.com';
+})();
 
 const STORAGE_KEYS = {
   token: 'moneta_token',

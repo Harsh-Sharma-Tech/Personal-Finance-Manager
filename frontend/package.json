@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "sync:web": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync(p.join('www','vendor'),{recursive:true});for(const f of ['index.html','styles.css','app.js']){if(fs.existsSync(f))fs.copyFileSync(f,p.join('www',f));}const libs=[['node_modules/jspdf/dist/jspdf.umd.min.js','jspdf.umd.min.js'],['node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js','jspdf.plugin.autotable.min.js']];for(const [src,dst] of libs){if(fs.existsSync(src))fs.copyFileSync(src,p.join('www','vendor',dst));}\""
+    "sync:web": "node -e \"const fs=require('fs'),p=require('path');fs.rmSync('www',{recursive:true,force:true});fs.mkdirSync('vendor',{recursive:true});fs.mkdirSync(p.join('www','vendor'),{recursive:true});const libs=[['node_modules/jspdf/dist/jspdf.umd.min.js','jspdf.umd.min.js'],['node_modules/jspdf-autotable/dist/jspdf.plugin.autotable.min.js','jspdf.plugin.autotable.min.js']];for(const [src,dst] of libs){if(fs.existsSync(src)){fs.copyFileSync(src,p.join('vendor',dst));fs.copyFileSync(src,p.join('www','vendor',dst));}}for(const f of ['index.html','styles.css','app.js']){if(fs.existsSync(f))fs.copyFileSync(f,p.join('www',f));}\""
   },
   "dependencies": {
     "@capacitor/android": "^8.2.0",

@@ -57,13 +57,16 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOriginPatterns(List.of(
             "https://personal-finance-manager-frontend-delta.vercel.app",
+            "https://*.vercel.app",
+            "https://*.onrender.com",
             "http://localhost:*",
             "http://127.0.0.1:*",
             "capacitor://localhost",
             "http://localhost",
-            "https://localhost"
+            "https://localhost",
+            "null"
         ));
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
         configuration.setAllowCredentials(true);
 
