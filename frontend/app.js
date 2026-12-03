@@ -366,7 +366,12 @@ async function apiRequest(path, options = {}) {
       ...options,
       headers
     });
-  } catch {
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      const timeoutErr = new Error("Server took too long to respond—please tap Sign in again now that it's awake");
+      timeoutErr.isTimeoutError = true;
+      throw timeoutErr;
+    }
     state.isOffline = true;
     const netErr = new Error('Network error. Check your internet connection.');
     netErr.isNetworkError = true;
@@ -493,6 +498,16 @@ async function handleAuthSubmit(event) {
   state.isAuthenticating = true;
   setButtonBusy(submitBtn, true, busyLabel);
 
+  const controller = new AbortController();
+  const coldStartTimer = setTimeout(() => {
+    if (state.isAuthenticating) {
+      setButtonBusy(submitBtn, true, '<span class="btn-spinner" aria-hidden="true"></span> <span>Waking up server... (~40s)</span>');
+    }
+  }, 5000);
+  const timeoutTimer = setTimeout(() => {
+    controller.abort();
+  }, 75000);
+
   try {
     const endpoint = state.authMode === 'register' ? '/api/auth/register' : '/api/auth/login';
     const payload = state.authMode === 'register'
@@ -501,7 +516,8 @@ async function handleAuthSubmit(event) {
 
     const auth = await apiRequest(endpoint, {
       method: 'POST',
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: controller.signal
     });
 
     state.token = auth.token;
@@ -517,9 +533,13 @@ async function handleAuthSubmit(event) {
     showAppShell();
     await syncAndRefresh();
   } catch (err) {
-    errEl.textContent = err.message || 'Authentication failed.';
+    errEl.textContent = err.isTimeoutError
+      ? "Server took too long to respond—please tap Sign in again now that it's awake"
+      : (err.message || 'Authentication failed.');
     errEl.classList.remove('hidden');
   } finally {
+    clearTimeout(coldStartTimer);
+    clearTimeout(timeoutTimer);
     state.isAuthenticating = false;
     setButtonBusy(submitBtn, false, '', idleLabel);
   }
@@ -3652,7 +3672,13 @@ function bindEvents() {
   });
 }
 
+function prewarmBackend() {
+  if (!navigator.onLine) return;
+  fetch(`${API_BASE}/`, { mode: 'no-cors' }).catch(() => {});
+}
+
 function init() {
+  prewarmBackend();
   applyThemeAndAccent(
     state.user?.themeMode || state.theme,
     state.user?.accentColor || state.accent
