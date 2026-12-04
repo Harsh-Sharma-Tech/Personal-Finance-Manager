@@ -103,7 +103,7 @@ This is the main reason I made the project. Here is where I used each idea:
 
 **Frontend**
 
-1. Download or clone this repository.
+1. Download or clone this repository and (extract all).
 2. Open `index.html` in your browser (double-click it, or use the Live Server extension in VS Code).
 
 That's it, no installation needed.
