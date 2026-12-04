@@ -1,94 +1,249 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark" data-accent="emerald">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="theme-color" content="#101411">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Moneta — Personal Finance Manager</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script>
+    try {
+      if (localStorage.getItem('moneta_token')) {
+        document.documentElement.classList.add('has-session');
+      }
+    } catch (e) {}
+  </script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Auth Screen (shown when logged out) -->
+  <section class="auth-view" id="auth-view" aria-label="Authentication">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span>moneta<span class="brand-dot">.</span></span>
+      </div>
+      <p class="auth-subtitle">Sign in to manage your accounts and transactions.</p>
+
+      <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+        <button type="button" class="auth-tab active" id="auth-tab-login" data-mode="login" role="tab" aria-selected="true">Sign in</button>
+        <button type="button" class="auth-tab" id="auth-tab-register" data-mode="register" role="tab" aria-selected="false">Create account</button>
+      </div>
+
+      <form id="auth-form" novalidate>
+        <div class="auth-field hidden" id="auth-name-group">
+          <label class="form-label" for="auth-name">Full Name</label>
+          <input class="form-input" id="auth-name" type="text" placeholder="e.g. Sarfaraz" autocomplete="name" maxlength="100">
+        </div>
+
+        <div class="auth-field">
+          <label class="form-label" for="auth-email">Email</label>
+          <input class="form-input" id="auth-email" type="email" placeholder="you@example.com" autocomplete="email" required>
+        </div>
+
+        <div class="auth-field">
+          <label class="form-label" for="auth-password">Password</label>
+          <input class="form-input" id="auth-password" type="password" placeholder="Minimum 6 characters" autocomplete="current-password" minlength="6" required>
+        </div>
+
+        <p class="auth-error hidden" id="auth-error" role="alert"></p>
+
+        <button type="submit" class="primary-button auth-submit" id="auth-submit">
+          <span>Sign in</span>
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- Main App Shell (shown when logged in) -->
+  <div class="app-shell hidden" id="app-shell">
     <aside class="sidebar" id="sidebar">
-      <a class="brand" href="#" aria-label="Moneta home">
+      <a class="brand" href="#overview" aria-label="Moneta home">
         <span class="brand-mark"><span></span><span></span><span></span></span>
         <span>moneta<span class="brand-dot">.</span></span>
       </a>
 
       <div class="side-label">WORKSPACE</div>
       <nav class="main-nav" aria-label="Main navigation">
-        <a class="nav-link active" href="#overview" data-section="overview"><span class="nav-icon">▦</span> Overview</a>
-        <a class="nav-link" href="#transactions" data-section="transactions"><span class="nav-icon">↕</span> Transactions</a>
-        <a class="nav-link" href="#categories" data-section="categories"><span class="nav-icon">◷</span> Categories</a>
+        <a class="nav-link active" href="#overview" data-section="overview" id="nav-overview-link">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>
+          Overview
+        </a>
+        <button type="button" class="nav-link nav-btn" id="nav-debts-btn" data-section="debts">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+          Friends / IOUs
+        </button>
+        <button type="button" class="nav-link nav-btn" id="sidebar-manage-wallets-btn">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20"/></svg></span>
+          Manage Wallets
+        </button>
+        <button type="button" class="nav-link nav-btn" id="manage-categories-btn">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg></span>
+          Manage Categories
+        </button>
+        <button type="button" class="nav-link nav-btn" id="export-pdf-btn">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></span>
+          Export PDF
+        </button>
+        <button type="button" class="nav-link nav-btn" id="export-csv-btn">
+          <span class="nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span>
+          Export CSV
+        </button>
       </nav>
 
       <div class="sidebar-bottom">
+        <!-- Theme & Accent Picker -->
+        <div class="theme-picker" id="theme-picker">
+          <div class="theme-picker-head">
+            <span class="side-label">APPEARANCE</span>
+            <button type="button" class="theme-toggle-btn" id="theme-toggle" aria-label="Toggle dark or light theme" title="Switch theme">
+              <span class="theme-toggle-icon" id="theme-toggle-icon">☾</span>
+              <span id="theme-toggle-label">Dark</span>
+            </button>
+          </div>
+          <div class="accent-swatches" role="group" aria-label="Accent color">
+            <button type="button" class="accent-swatch active" data-accent-choice="emerald" aria-label="Emerald accent" title="Emerald"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="cyan" aria-label="Cyan accent" title="Cyan"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="pink" aria-label="Pink accent" title="Pink"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="amber" aria-label="Amber accent" title="Amber"></button>
+            <button type="button" class="accent-swatch" data-accent-choice="violet" aria-label="Violet accent" title="Violet"></button>
+          </div>
+        </div>
+
         <div class="side-label">YOUR SPACE</div>
         <div class="profile-card">
-          <div class="avatar">HS</div>
-          <div class="profile-copy"><strong>Harsh Sharma</strong><span>Personal account</span></div>
-          <span class="more-dots">···</span>
+          <div class="avatar" id="user-initials">U</div>
+          <div class="profile-copy">
+            <strong id="user-name">Moneta User</strong>
+            <span id="user-email-label">Personal account</span>
+          </div>
         </div>
-        <div class="sidebar-note">
-          <span class="note-icon">✦</span>
-          <p>Your money, made clearer.</p>
-          <span>Small steps. Better habits.</span>
+        <div class="profile-actions">
+          <button type="button" class="profile-action-btn" id="edit-profile-btn">Edit profile</button>
+          <button type="button" class="profile-action-btn danger" id="logout-btn">Sign out</button>
         </div>
-        <div class="sidebar-foot">MONETA FINANCE <span>•</span> V 1.0</div>
+
+        <div class="sidebar-foot">MONETA</div>
       </div>
     </aside>
 
+    <div class="sidebar-overlay hidden" id="sidebar-overlay"></div>
+
     <main class="main-content" id="overview">
       <header class="topbar">
-        <button class="mobile-menu icon-button" id="menuToggle" aria-label="Open navigation">☰</button>
-        <div class="breadcrumb"><span>Workspace</span><b>/</b><strong id="pageTitle">Overview</strong></div>
+        <button type="button" class="icon-button sidebar-toggle-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-expanded="false" title="Toggle sidebar">
+          <svg class="sidebar-toggle-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3" y="3" width="18" height="18" rx="5"/>
+            <line x1="8" y1="3" x2="8" y2="21"/>
+            <polyline class="sidebar-chevron" points="16 9 13 12 16 15"/>
+          </svg>
+        </button>
+        <button type="button" class="icon-button navbar-home-btn active" id="navbar-home-btn" aria-label="Go to Overview" title="Home (Overview)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 10.5L12 3l9 7.5"/>
+            <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
+          </svg>
+        </button>
+        <div class="breadcrumb"><strong id="pageTitle">Overview</strong></div>
         <div class="topbar-actions">
-          <span class="live-indicator"><i></i> Local data</span>
-          <button class="icon-button notification-button" aria-label="Notifications" title="Notifications">♧</button>
-          <div class="top-avatar">HS</div>
+          <div class="sync-status-wrap" id="sync-status-wrap">
+            <button
+              type="button"
+              class="sync-status-btn"
+              id="sync-status-btn"
+              data-sync="synced"
+              aria-label="Sync status: Synced · Up to date"
+              aria-expanded="false"
+              aria-controls="sync-status-popover"
+              title="Sync status"
+            >
+              <span class="sync-status-dot" aria-hidden="true"></span>
+              <span class="sync-status-count hidden" id="sync-status-count" aria-hidden="true"></span>
+            </button>
+            <div class="sync-status-popover hidden" id="sync-status-popover" data-sync="synced" role="status">
+              <span class="sync-popover-dot" aria-hidden="true"></span>
+              <span id="sync-status-popover-text">Synced · Up to date</span>
+            </div>
+          </div>
+          <button type="button" class="resync-btn" id="resync-btn" aria-label="Sync now" title="Sync now">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+          </button>
+          <button type="button" class="top-avatar" id="top-user-initials" aria-label="Profile and settings" title="Profile &amp; settings">U</button>
         </div>
       </header>
 
+      <div id="overview-view">
       <section class="page-heading">
         <div>
           <p class="eyebrow" id="greetingDate">TUESDAY, DECEMBER 1</p>
-          <h1>Good afternoon, Harsh <span class="wave">✳</span></h1>
-          <p class="muted">Here's what's happening with your money.</p>
+          <h1>Welcome back, <span id="greeting-name">there</span></h1>
+          <button type="button" class="iou-summary-pill" id="dashboard-iou-pill" title="Open Friends & IOUs">
+            <span class="iou-pill-label">IOUs:</span>
+            <span class="iou-pill-receive" id="dash-iou-receive">Receive ₹0</span>
+            <span class="iou-pill-sep">·</span>
+            <span class="iou-pill-pay" id="dash-iou-pay">Pay ₹0</span>
+          </button>
         </div>
         <button class="primary-button" id="openTransaction"><span>＋</span> Add transaction</button>
       </section>
 
+      <!-- Apple-Wallet Physical Card Carousel -->
+      <section class="wallet-strip-section" id="wallets" aria-label="Wallets and accounts">
+        <div class="wallet-strip-header">
+          <span class="side-label">WALLETS &amp; ACCOUNTS</span>
+          <div class="wallet-strip-controls">
+            <button type="button" class="wallet-scroll-btn" id="wallet-scroll-left" aria-label="Scroll wallets left" title="Scroll left">‹</button>
+            <button type="button" class="wallet-scroll-btn" id="wallet-scroll-right" aria-label="Scroll wallets right" title="Scroll right">›</button>
+            <button type="button" class="text-button" id="manage-wallets-btn">＋ Wallets</button>
+          </div>
+        </div>
+        <div class="wallet-strip" id="wallet-strip">
+          <button type="button" class="wallet-card all-card active" data-account-id="all">
+            <div class="wallet-card-top">
+              <span class="wallet-badge">ALL</span>
+              <span class="wallet-type-tag">OVERVIEW</span>
+            </div>
+            <strong class="wallet-name">All Accounts</strong>
+            <span class="wallet-balance" id="all-accounts-balance">₹0.00</span>
+          </button>
+        </div>
+      </section>
+
       <section class="summary-grid" aria-label="Financial summary">
         <article class="summary-card balance-card">
-          <div class="card-topline"><span>Total balance</span><span class="card-symbol">↗</span></div>
-          <div class="balance-value" id="totalBalance">₹17,200.00</div>
-          <div class="balance-foot"><span class="status-dot"></span> Across all transactions</div>
-          <div class="balance-decoration"></div>
+          <div class="card-topline"><span>Total balance</span></div>
+          <div class="balance-value" id="totalBalance">₹0.00</div>
+          <div class="balance-foot"><span class="status-dot"></span> <span id="balance-scope-label">Across all accounts</span></div>
         </article>
         <article class="summary-card">
-          <div class="card-topline"><span>Total income</span><span class="metric-icon income-icon">↙</span></div>
-          <div class="metric-value" id="totalIncome">₹20,000.00</div>
-          <div class="metric-foot"><span class="positive-text">↗ Income received</span><span class="muted">This period</span></div>
+          <div class="card-topline"><span>Income</span><span class="metric-icon income-icon">↙</span></div>
+          <div class="metric-value" id="totalIncome">₹0.00</div>
+          <div class="metric-foot"><span class="positive-text">Inflows</span><span class="muted">Selected scope</span></div>
         </article>
         <article class="summary-card">
-          <div class="card-topline"><span>Total expenses</span><span class="metric-icon expense-icon">↗</span></div>
-          <div class="metric-value" id="totalExpenses">₹2,800.00</div>
-          <div class="metric-foot"><span class="negative-text">↗ Money spent</span><span class="muted">This period</span></div>
+          <div class="card-topline"><span>Expenses</span><span class="metric-icon expense-icon">↗</span></div>
+          <div class="metric-value" id="totalExpenses">₹0.00</div>
+          <div class="metric-foot"><span class="negative-text">Outflows</span><span class="muted">Selected scope</span></div>
         </article>
         <article class="summary-card">
-          <div class="card-topline"><span>Savings rate</span><span class="metric-icon savings-icon">◉</span></div>
-          <div class="metric-value" id="savingsRate">86.0%</div>
-          <div class="metric-foot"><span class="positive-text">↗ Keep it up</span><span class="muted">Income saved</span></div>
+          <div class="card-topline"><span>Savings rate</span><span class="metric-icon savings-icon">%</span></div>
+          <div class="metric-value" id="savingsRate">0.0%</div>
+          <div class="metric-foot"><span class="positive-text">Net retained</span><span class="muted">Of income</span></div>
         </article>
       </section>
 
       <section class="content-grid">
         <article class="panel spending-panel">
           <div class="panel-heading">
-            <div><h2>Spending overview</h2><p class="muted">Your income vs. expenses</p></div>
+            <div><h2>Cash flow</h2><p class="muted">Income vs. expenses</p></div>
             <select class="select-control" id="periodSelect" aria-label="Chart period"><option value="all">All time</option><option value="month">This month</option></select>
           </div>
           <div class="chart-legend">
@@ -102,66 +257,635 @@
               <div class="bar-groups" id="barGroups"></div>
             </div>
           </div>
-          <div class="chart-caption"><span><b class="caption-dot green"></b> Income</span><strong id="incomeCaption">₹20,000</strong><span><b class="caption-dot orange"></b> Expenses</span><strong id="expenseCaption">₹2,800</strong></div>
+          <div class="chart-caption"><span><b class="caption-dot green"></b> Income</span><strong id="incomeCaption">₹0</strong><span><b class="caption-dot orange"></b> Expenses</span><strong id="expenseCaption">₹0</strong></div>
         </article>
 
         <article class="panel category-panel" id="categories">
           <div class="panel-heading">
-            <div><h2>Expense breakdown</h2><p class="muted">Where your money goes</p></div>
-            <button class="text-button" id="viewCategories">View all <span>→</span></button>
+            <div><h2>Categories</h2><p class="muted">Expense share</p></div>
+            <button type="button" class="text-button" id="viewCategories">＋ Categories</button>
           </div>
           <div class="donut-wrap">
-            <div class="donut-chart" id="donutChart"><div class="donut-center"><strong id="donutTotal">₹2.8k</strong><span>Total spent</span></div></div>
+            <div class="donut-chart" id="donutChart"><div class="donut-center"><strong id="donutTotal">₹0</strong><span>Total spent</span></div></div>
           </div>
           <div class="category-legend" id="categoryLegend"></div>
         </article>
       </section>
 
-      <section class="panel transactions-panel" id="transactions">
-        <div class="panel-heading transaction-heading">
-          <div><h2>Recent transactions</h2><p class="muted">A quick look at your latest activity</p></div>
-          <div class="table-actions">
-            <label class="search-box"><span>⌕</span><input type="search" id="searchInput" placeholder="Search transactions..." aria-label="Search transactions"></label>
-            <select class="select-control filter-select" id="typeFilter" aria-label="Filter transaction type"><option value="all">All types</option><option value="INCOME">Income</option><option value="EXPENSE">Expense</option></select>
+      <section class="panel overview-iou-panel" id="overview-iou-panel" aria-label="IOUs summary">
+        <div class="panel-heading">
+          <div>
+            <h2>IOUs</h2>
+            <p class="muted">Lent &amp; borrowed balances</p>
+          </div>
+          <div class="overview-iou-actions">
+            <button type="button" class="secondary-button compact-btn" id="overview-add-iou-btn">＋ Add</button>
+            <button type="button" class="text-button" id="overview-view-all-ious">View all <span>→</span></button>
           </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th class="amount-head">AMOUNT</th><th></th></tr></thead>
-            <tbody id="transactionRows"></tbody>
-          </table>
-          <div class="empty-state hidden" id="emptyState"><span>⌕</span><strong>No transactions found</strong><p>Try changing your search or filter.</p></div>
+        <div class="overview-iou-stats">
+          <div class="overview-iou-stat receive">
+            <span>To Receive (Lent)</span>
+            <strong id="ov-iou-receive">₹0.00</strong>
+          </div>
+          <div class="overview-iou-stat pay">
+            <span>To Pay (Borrowed)</span>
+            <strong id="ov-iou-pay">₹0.00</strong>
+          </div>
         </div>
-        <div class="table-footer"><span id="transactionCount">Showing 5 transactions</span><span class="sample-label"><i></i> Sample data · Stored in this browser</span></div>
+        <div class="overview-iou-friends" id="overview-iou-friends"></div>
       </section>
 
-      <footer class="page-footer"><span>© 2026 Moneta Finance</span><span>Built with JavaScript <b>✦</b> Ready for Java API integration</span></footer>
+      <section class="panel transactions-panel" id="transactions">
+        <div class="panel-heading transaction-heading">
+          <div><h2>Transactions</h2><p class="muted">Recent activity</p></div>
+          <div class="table-actions">
+            <label class="search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="searchInput" placeholder="Search transactions..." aria-label="Search transactions">
+            </label>
+            <div class="history-wallet-filter" id="history-wallet-filter-wrap">
+              <button type="button" class="select-control history-wallet-pill" id="history-wallet-filter-btn" aria-expanded="false" aria-controls="history-wallet-popover">
+                <span id="history-wallet-filter-label">All Wallets</span>
+                <span aria-hidden="true">▾</span>
+              </button>
+              <div class="history-wallet-popover hidden" id="history-wallet-popover" role="dialog" aria-label="Filter by wallets"></div>
+            </div>
+            <div class="history-type-filter">
+              <select class="select-control filter-select" id="typeFilter" aria-label="Filter transaction type">
+                <option value="all">All types</option>
+                <option value="INCOME">Income</option>
+                <option value="EXPENSE">Expense</option>
+                <option value="TRANSFER">Transfer</option>
+              </select>
+              <span class="history-type-caret" aria-hidden="true">▾</span>
+            </div>
+            <button type="button" class="secondary-button compact-btn history-export-btn" id="history-export-pdf-btn" title="Export filtered PDF report">Export PDF</button>
+            <button type="button" class="secondary-button compact-btn history-export-btn" id="history-export-csv-btn" title="Export filtered CSV">Export CSV</button>
+          </div>
+        </div>
+        <div class="history-summary-strip" id="history-summary-totals"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>TRANSACTION</th><th class="amount-head">AMOUNT</th><th>ACCOUNT</th><th>CATEGORY</th><th>DATE</th><th>TYPE</th><th></th></tr></thead>
+            <tbody id="transactionRows"></tbody>
+          </table>
+          <div class="empty-state hidden" id="emptyState"><strong>No transactions found</strong><p>Add a transaction or adjust your filters.</p></div>
+        </div>
+        <div class="table-pagination hidden" id="tx-pagination">
+          <button type="button" class="secondary-button compact-btn show-more-btn" id="tx-show-more-btn">Show more</button>
+        </div>
+        <div class="table-footer"><span id="transactionCount">Showing 0 transactions</span><span class="sample-label" id="storage-label"><i></i> Synced</span></div>
+      </section>
+
+      <footer class="page-footer"><span>Moneta</span><span>Offline-first ledger</span></footer>
+      </div>
+
+      <!-- Friends & IOUs View -->
+      <section class="debts-view hidden" id="debts-view" aria-label="Friends and IOUs">
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">SHARED LEDGER</p>
+            <h1>Friends &amp; IOUs</h1>
+          </div>
+          <button type="button" class="primary-button" id="open-debt-modal"><span>＋</span> Add IOU</button>
+        </div>
+
+        <section class="debts-summary-grid" aria-label="IOU Summary">
+          <article class="summary-card">
+            <div class="card-topline"><span>To Receive (Lent)</span><span class="metric-icon income-icon">↙</span></div>
+            <div class="metric-value positive-text" id="debts-to-receive">₹0.00</div>
+            <div class="metric-foot"><span class="positive-text">Friends owe you</span></div>
+          </article>
+          <article class="summary-card">
+            <div class="card-topline"><span>To Pay (Borrowed)</span><span class="metric-icon expense-icon">↗</span></div>
+            <div class="metric-value negative-text" id="debts-to-pay">₹0.00</div>
+            <div class="metric-foot"><span class="negative-text">You owe friends</span></div>
+          </article>
+          <article class="summary-card balance-card">
+            <div class="card-topline"><span>Net Position</span></div>
+            <div class="balance-value" id="debts-net-balance">₹0.00</div>
+            <div class="balance-foot"><span class="status-dot"></span> <span id="debts-net-label">All settled up</span></div>
+          </article>
+        </section>
+
+        <div class="debts-filter-bar" role="tablist" aria-label="Filter IOUs">
+          <button type="button" class="debt-filter-pill active" data-debt-filter="all" role="tab" aria-selected="true">All Active</button>
+          <button type="button" class="debt-filter-pill" data-debt-filter="LENT" role="tab" aria-selected="false">To Receive</button>
+          <button type="button" class="debt-filter-pill" data-debt-filter="BORROWED" role="tab" aria-selected="false">To Pay</button>
+          <button type="button" class="debt-filter-pill" data-debt-filter="settled" role="tab" aria-selected="false">Settled History</button>
+        </div>
+
+        <div class="debts-grouped-list" id="debts-grouped-list"></div>
+      </section>
     </main>
+
+    <!-- Floating Frosted Glass Dock (< 768px) -->
+    <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile navigation">
+      <button type="button" class="mobile-nav-item active" data-mobile-nav="overview">
+        <span class="mobile-nav-icon">▦</span>
+        <span>Overview</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="wallets">
+        <span class="mobile-nav-icon">◫</span>
+        <span>Wallets</span>
+      </button>
+      <button type="button" class="mobile-nav-item mobile-nav-add" data-mobile-nav="add" id="mobile-add-btn" aria-label="Add transaction">
+        <span class="mobile-nav-plus">＋</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="history">
+        <span class="mobile-nav-icon">↕</span>
+        <span>History</span>
+      </button>
+      <button type="button" class="mobile-nav-item" data-mobile-nav="themes" id="mobile-themes-btn">
+        <span class="mobile-nav-icon">◐</span>
+        <span>Themes</span>
+      </button>
+    </nav>
   </div>
 
+  <!-- Add Transaction Bottom Sheet / Modal -->
   <div class="modal-backdrop hidden" id="modalBackdrop" role="presentation">
-    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <div class="modal-heading"><div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div><button class="icon-button close-button" id="closeModal" aria-label="Close">×</button></div>
-      <form id="transactionForm">
-        <div class="type-toggle" role="group" aria-label="Transaction type">
+    <section class="modal" id="transaction-modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">NEW RECORD</p><h2 id="modalTitle">Add transaction</h2></div>
+        <button class="icon-button close-button" id="closeModal" aria-label="Close">×</button>
+      </div>
+      <form id="transactionForm" data-tx-mode="EXPENSE">
+        <div class="type-toggle three-way" role="group" aria-label="Transaction type">
           <button type="button" class="type-option active" data-type="EXPENSE">↗ Expense</button>
           <button type="button" class="type-option" data-type="INCOME">↙ Income</button>
+          <button type="button" class="type-option" data-type="TRANSFER">⇄ Transfer</button>
         </div>
         <input type="hidden" id="transactionType" value="EXPENSE">
-        <label class="form-label" for="transactionTitle">Description</label>
-        <input class="form-input" id="transactionTitle" type="text" placeholder="e.g. Grocery shopping" maxlength="60" required>
-        <div class="form-row">
-          <div><label class="form-label" for="transactionAmount">Amount (₹)</label><input class="form-input" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required></div>
-          <div><label class="form-label" for="transactionDate">Date</label><input class="form-input" id="transactionDate" type="date" required></div>
+
+        <!-- Apple-Cash Amount Display (tap to toggle keypad) -->
+        <div class="tx-amount-stage">
+          <button type="button" class="tx-amount-display" id="tx-amount-display" aria-label="Tap to toggle amount keypad">₹0</button>
+          <span class="tx-amount-hint" id="tx-amount-hint">Tap amount to open keypad</span>
+          <input class="form-input tx-amount-input hidden" id="transactionAmount" type="number" min="0.01" step="0.01" placeholder="0.00" required aria-label="Amount in rupees">
         </div>
-        <label class="form-label" for="transactionCategory">Category</label>
-        <select class="form-input" id="transactionCategory" required></select>
+
+        <!-- Interactive 3x4 Tactile Squircle Keypad (hidden by default until tapped) -->
+        <div class="tx-keypad hidden" id="tx-keypad" role="group" aria-label="Amount keypad">
+          <button type="button" class="keypad-key" data-key="1">1</button>
+          <button type="button" class="keypad-key" data-key="2">2</button>
+          <button type="button" class="keypad-key" data-key="3">3</button>
+          <button type="button" class="keypad-key" data-key="4">4</button>
+          <button type="button" class="keypad-key" data-key="5">5</button>
+          <button type="button" class="keypad-key" data-key="6">6</button>
+          <button type="button" class="keypad-key" data-key="7">7</button>
+          <button type="button" class="keypad-key" data-key="8">8</button>
+          <button type="button" class="keypad-key" data-key="9">9</button>
+          <button type="button" class="keypad-key" data-key=".">.</button>
+          <button type="button" class="keypad-key" data-key="0">0</button>
+          <button type="button" class="keypad-key keypad-backspace" data-key="backspace" aria-label="Backspace">⌫</button>
+          <button type="button" class="keypad-key keypad-done" data-key="done">Done</button>
+        </div>
+
+        <div class="tx-wallet-picker-group">
+          <label class="form-label" id="tx-account-label">Account</label>
+          <input type="hidden" id="tx-account" value="">
+          <div class="tx-wallet-strip" id="tx-account-strip" role="radiogroup" aria-labelledby="tx-account-label"></div>
+        </div>
+        <div class="tx-wallet-picker-group hidden" id="tx-to-account-group">
+          <label class="form-label" id="tx-to-account-label">To Account</label>
+          <input type="hidden" id="tx-to-account" value="">
+          <div class="tx-wallet-strip" id="tx-to-account-strip" role="radiogroup" aria-labelledby="tx-to-account-label"></div>
+        </div>
+
+        <label class="form-label" for="transactionTitle">Description <span class="muted">(optional)</span></label>
+        <input class="form-input" id="transactionTitle" type="text" placeholder="Description (optional — defaults to category)" maxlength="60">
+
+        <div class="form-row">
+          <div class="date-picker-wrap" id="tx-date-picker-wrap">
+            <label class="form-label">Date</label>
+            <input type="hidden" id="transactionDate" value="">
+            <div class="date-chips" role="group" aria-label="Transaction date">
+              <button type="button" class="date-chip active" data-date-chip="today">Today</button>
+              <button type="button" class="date-chip" data-date-chip="yesterday">Yesterday</button>
+              <button type="button" class="date-chip date-chip-custom" id="tx-date-custom-btn" data-date-chip="custom" aria-expanded="false" aria-controls="tx-calendar-popover">Custom</button>
+            </div>
+            <div class="calendar-popover hidden" id="tx-calendar-popover" role="dialog" aria-label="Select transaction date">
+              <div class="calendar-header">
+                <button type="button" class="calendar-nav-btn" id="cal-prev-month" aria-label="Previous month">‹</button>
+                <strong class="calendar-month-label" id="cal-month-label">December 2026</strong>
+                <button type="button" class="calendar-nav-btn" id="cal-next-month" aria-label="Next month">›</button>
+              </div>
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+              </div>
+              <div class="calendar-days" id="cal-days"></div>
+            </div>
+          </div>
+          <div id="tx-category-group">
+            <div class="label-with-action">
+              <label class="form-label" for="transactionCategory">Category</label>
+              <button type="button" class="text-button inline-add-btn" id="open-new-category-btn">＋ New</button>
+            </div>
+            <select class="form-input" id="transactionCategory" required></select>
+          </div>
+        </div>
+
         <p class="form-error hidden" id="formError" role="alert"></p>
-        <div class="modal-actions"><button type="button" class="secondary-button" id="cancelModal">Cancel</button><button type="submit" class="primary-button">Save transaction <span>→</span></button></div>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancelModal">Cancel</button>
+          <button type="submit" class="primary-button tx-submit-btn" id="tx-submit-btn">Save transaction <span>→</span></button>
+        </div>
       </form>
     </section>
   </div>
+
+  <!-- Manage Wallets Bottom Sheet / Modal -->
+  <div class="modal-backdrop hidden" id="wallet-modal" role="presentation">
+    <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="walletModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">ACCOUNTS &amp; SUB-WALLETS</p><h2 id="walletModalTitle">Manage wallets</h2></div>
+        <button class="icon-button close-button" id="close-wallet-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="wallet-tabs" role="tablist" aria-label="Wallet management tabs">
+        <button type="button" class="wallet-tab active" id="wallet-tab-form" data-wallet-tab="form" role="tab" aria-selected="true" aria-controls="wallet-panel-form">Add New Wallet</button>
+        <button type="button" class="wallet-tab" id="wallet-tab-list" data-wallet-tab="list" role="tab" aria-selected="false" aria-controls="wallet-panel-list">Your Wallets</button>
+      </div>
+
+      <div class="wallet-cards-grid">
+        <!-- Tab 2: Existing Wallets -->
+        <div class="wallet-section-card hidden" id="wallet-panel-list" role="tabpanel" aria-labelledby="wallet-tab-list">
+          <div class="wallet-section-head">
+            <strong>Your Wallets</strong>
+            <span class="muted" id="wallet-count-label">0 saved</span>
+          </div>
+          <div class="wallet-list" id="wallet-list"></div>
+          <div class="modal-actions">
+            <button type="button" class="secondary-button" id="close-wallet-list-btn">Close</button>
+            <button type="button" class="primary-button" id="wallet-goto-add-btn"><span>＋</span> Add New Wallet</button>
+          </div>
+        </div>
+
+        <!-- Tab 1: Create / Edit Wallet -->
+        <div class="wallet-section-card" id="wallet-panel-form" role="tabpanel" aria-labelledby="wallet-tab-form">
+          <form id="wallet-form" class="wallet-form">
+            <input type="hidden" id="wallet-id" value="">
+            <div class="wallet-form-head">
+              <strong id="wallet-form-title">Add New Wallet</strong>
+              <button type="button" class="text-button hidden" id="wallet-reset-btn">Cancel edit</button>
+            </div>
+            <div class="form-row">
+              <div>
+                <label class="form-label" for="wallet-name">Wallet Name</label>
+                <input class="form-input" id="wallet-name" type="text" placeholder="e.g. HDFC Bank, Metro Card" maxlength="80" required>
+              </div>
+              <div>
+                <label class="form-label" for="wallet-type">Type</label>
+                <select class="form-input" id="wallet-type">
+                  <option value="WALLET">Wallet</option>
+                  <option value="BANK">Bank</option>
+                  <option value="CARD">Card</option>
+                  <option value="TRANSIT">Transit</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="form-label">Color</label>
+            <div class="wallet-color-picker" id="wallet-color-picker" role="group" aria-label="Wallet color">
+              <button type="button" class="wallet-color-swatch active" data-color="#34d399" style="--swatch:#34d399" aria-label="Emerald"></button>
+              <button type="button" class="wallet-color-swatch" data-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
+              <button type="button" class="wallet-color-swatch" data-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
+              <button type="button" class="wallet-color-swatch" data-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
+              <button type="button" class="wallet-color-swatch" data-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
+              <button type="button" class="wallet-color-swatch" data-color="#fb7185" style="--swatch:#fb7185" aria-label="Coral"></button>
+              <button type="button" class="custom-color-trigger" id="wallet-custom-color-btn" aria-expanded="false" aria-controls="shared-color-popover" aria-label="Choose custom wallet color" title="Custom color"><span>+</span></button>
+            </div>
+            <input type="hidden" id="wallet-color" value="#34d399">
+
+            <div class="form-row">
+              <div>
+                <label class="form-label" id="wallet-initial-balance-label">Initial Balance (₹)</label>
+                <input type="hidden" id="wallet-initial-balance" value="0">
+                <button type="button" class="form-input amount-tap-field" id="wallet-initial-balance-btn" aria-labelledby="wallet-initial-balance-label">₹0</button>
+              </div>
+              <div>
+                <label class="form-label" id="wallet-threshold-label">Low Balance Alert (₹)</label>
+                <input type="hidden" id="wallet-threshold" value="">
+                <button type="button" class="form-input amount-tap-field" id="wallet-threshold-btn" aria-labelledby="wallet-threshold-label">Optional</button>
+              </div>
+            </div>
+
+            <div class="tx-keypad hidden" id="wallet-keypad" role="group" aria-label="Wallet amount keypad">
+              <button type="button" class="keypad-key" data-wallet-key="1">1</button>
+              <button type="button" class="keypad-key" data-wallet-key="2">2</button>
+              <button type="button" class="keypad-key" data-wallet-key="3">3</button>
+              <button type="button" class="keypad-key" data-wallet-key="4">4</button>
+              <button type="button" class="keypad-key" data-wallet-key="5">5</button>
+              <button type="button" class="keypad-key" data-wallet-key="6">6</button>
+              <button type="button" class="keypad-key" data-wallet-key="7">7</button>
+              <button type="button" class="keypad-key" data-wallet-key="8">8</button>
+              <button type="button" class="keypad-key" data-wallet-key="9">9</button>
+              <button type="button" class="keypad-key" data-wallet-key=".">.</button>
+              <button type="button" class="keypad-key" data-wallet-key="0">0</button>
+              <button type="button" class="keypad-key keypad-backspace" data-wallet-key="backspace" aria-label="Backspace">⌫</button>
+              <button type="button" class="keypad-key keypad-done" data-wallet-key="done">Done</button>
+            </div>
+
+            <p class="form-error hidden" id="wallet-form-error" role="alert"></p>
+            <div class="modal-actions">
+              <button type="button" class="secondary-button" id="cancel-wallet-modal">Close</button>
+              <button type="submit" class="primary-button" id="wallet-submit-btn">Save wallet <span>→</span></button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Delete Wallet Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="delete-wallet-modal" role="presentation">
+    <section class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="deleteWalletTitle" aria-describedby="delete-wallet-message">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">DELETE WALLET</p><h2 id="deleteWalletTitle">Confirm deletion</h2></div>
+        <button class="icon-button close-button" id="close-delete-wallet-modal" aria-label="Close">×</button>
+      </div>
+      <p class="confirm-message" id="delete-wallet-message">Delete this wallet? This action cannot be undone.</p>
+      <p class="form-error hidden" id="delete-wallet-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" id="cancel-delete-wallet">Cancel</button>
+        <button type="button" class="danger-button" id="confirm-delete-wallet">Delete Wallet</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Two-Step Delete Transaction Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="delete-tx-modal" role="presentation">
+    <section class="modal confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="deleteTxTitle" aria-describedby="delete-tx-message">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow" id="delete-tx-eyebrow">STEP 1 OF 2 · DELETE TRANSACTION</p>
+          <h2 id="deleteTxTitle">Are you sure?</h2>
+        </div>
+        <button class="icon-button close-button" id="close-delete-tx-modal" aria-label="Close">×</button>
+      </div>
+      <div class="delete-tx-summary" id="delete-tx-summary"></div>
+      <p class="confirm-message" id="delete-tx-message">Are you sure you want to delete this transaction?</p>
+      <p class="form-error hidden" id="delete-tx-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" id="cancel-delete-tx">Cancel</button>
+        <button type="button" class="primary-button" id="continue-delete-tx">Yes, continue</button>
+        <button type="button" class="secondary-button hidden" id="back-delete-tx">Go back</button>
+        <button type="button" class="danger-button hidden" id="confirm-delete-tx">Delete permanently</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Export Confirmation Modal -->
+  <div class="modal-backdrop hidden" id="export-confirm-modal" role="presentation">
+    <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="exportConfirmTitle" aria-describedby="export-confirm-message">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow" id="export-confirm-eyebrow">EXPORT REPORT</p>
+          <h2 id="exportConfirmTitle">Confirm export</h2>
+        </div>
+        <button class="icon-button close-button" id="close-export-confirm" aria-label="Close">×</button>
+      </div>
+      <p class="confirm-message" id="export-confirm-message"></p>
+      <div class="delete-tx-summary" id="export-confirm-summary"></div>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button" id="cancel-export-confirm">Cancel</button>
+        <button type="button" class="primary-button" id="confirm-export-btn">Export <span>→</span></button>
+      </div>
+    </section>
+  </div>
+
+  <!-- Add IOU Modal -->
+  <div class="modal-backdrop hidden" id="debt-modal" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="debtModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">FRIENDS &amp; IOUS</p><h2 id="debtModalTitle">Add IOU</h2></div>
+        <button class="icon-button close-button" id="close-debt-modal" aria-label="Close">×</button>
+      </div>
+      <form id="debt-form" data-debt-mode="LENT">
+        <div class="type-toggle" role="group" aria-label="IOU type">
+          <button type="button" class="debt-type-option active" data-debt-type="LENT">↙ I Gave (Lent)</button>
+          <button type="button" class="debt-type-option" data-debt-type="BORROWED">↗ I Took (Borrowed)</button>
+        </div>
+        <input type="hidden" id="debt-type" value="LENT">
+
+        <!-- Unified Hero Amount & Keypad -->
+        <div class="tx-amount-stage">
+          <button type="button" class="tx-amount-display" id="debt-amount-display" aria-label="Tap to toggle amount keypad">₹0</button>
+          <span class="tx-amount-hint" id="debt-amount-hint">Tap amount to open keypad</span>
+          <input class="form-input tx-amount-input hidden" id="debt-amount" type="number" min="0.01" step="0.01" placeholder="0.00" aria-label="IOU amount in rupees">
+        </div>
+
+        <div class="tx-keypad hidden" id="debt-keypad" role="group" aria-label="IOU amount keypad">
+          <button type="button" class="keypad-key" data-debt-key="1">1</button>
+          <button type="button" class="keypad-key" data-debt-key="2">2</button>
+          <button type="button" class="keypad-key" data-debt-key="3">3</button>
+          <button type="button" class="keypad-key" data-debt-key="4">4</button>
+          <button type="button" class="keypad-key" data-debt-key="5">5</button>
+          <button type="button" class="keypad-key" data-debt-key="6">6</button>
+          <button type="button" class="keypad-key" data-debt-key="7">7</button>
+          <button type="button" class="keypad-key" data-debt-key="8">8</button>
+          <button type="button" class="keypad-key" data-debt-key="9">9</button>
+          <button type="button" class="keypad-key" data-debt-key=".">.</button>
+          <button type="button" class="keypad-key" data-debt-key="0">0</button>
+          <button type="button" class="keypad-key keypad-backspace" data-debt-key="backspace" aria-label="Backspace">⌫</button>
+          <button type="button" class="keypad-key keypad-done" data-debt-key="done">Done</button>
+        </div>
+
+        <div>
+          <label class="form-label" for="debt-person">Friend Name</label>
+          <input class="form-input" id="debt-person" type="text" list="debt-friends-datalist" placeholder="e.g. Rahul" maxlength="100" required>
+          <datalist id="debt-friends-datalist"></datalist>
+        </div>
+
+        <div class="tx-wallet-picker-group">
+          <label class="form-label" id="debt-account-label">Wallet (Optional)</label>
+          <input type="hidden" id="debt-account" value="">
+          <div class="tx-wallet-strip" id="debt-account-strip" role="radiogroup" aria-labelledby="debt-account-label"></div>
+        </div>
+
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="debt-note">Note <span class="muted">(optional)</span></label>
+            <input class="form-input" id="debt-note" type="text" placeholder="e.g. Dinner split" maxlength="255">
+          </div>
+          <div class="date-picker-wrap" id="debt-date-picker-wrap">
+            <label class="form-label">Due Date <span class="muted">(optional)</span></label>
+            <input type="hidden" id="debt-due-date" value="">
+            <div class="due-date-row">
+              <button type="button" class="date-chip date-chip-custom" id="debt-due-date-btn" aria-expanded="false" aria-controls="debt-calendar-popover">No due date</button>
+              <button type="button" class="icon-button due-date-clear hidden" id="debt-due-date-clear" title="Clear due date" aria-label="Clear due date">×</button>
+            </div>
+            <div class="calendar-popover hidden" id="debt-calendar-popover" role="dialog" aria-label="Select due date">
+              <div class="calendar-header">
+                <button type="button" class="calendar-nav-btn" id="debt-cal-prev" aria-label="Previous month">‹</button>
+                <strong class="calendar-month-label" id="debt-cal-month-label">December 2026</strong>
+                <button type="button" class="calendar-nav-btn" id="debt-cal-next" aria-label="Next month">›</button>
+              </div>
+              <div class="calendar-weekdays" aria-hidden="true">
+                <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+              </div>
+              <div class="calendar-days" id="debt-cal-days"></div>
+              <button type="button" class="secondary-button due-date-none-btn" id="debt-cal-clear">No due date</button>
+            </div>
+          </div>
+        </div>
+
+        <p class="form-error hidden" id="debt-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-debt-modal">Cancel</button>
+          <button type="submit" class="primary-button debt-submit-btn" id="debt-submit-btn">Save IOU <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Settle IOU Modal -->
+  <div class="modal-backdrop hidden" id="settle-debt-modal" role="presentation">
+    <section class="modal confirm-modal" role="dialog" aria-modal="true" aria-labelledby="settleDebtTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">SETTLE UP</p><h2 id="settleDebtTitle">Settle IOU</h2></div>
+        <button class="icon-button close-button" id="close-settle-modal" aria-label="Close">×</button>
+      </div>
+      <p class="confirm-message" id="settle-debt-summary"></p>
+      <form id="settle-debt-form">
+        <label class="form-label" for="settle-amount">Settlement Amount (₹)</label>
+        <input class="form-input" id="settle-amount" type="number" min="0.01" step="0.01" required>
+
+        <div class="tx-wallet-picker-group">
+          <label class="form-label" id="settle-account-label">Wallet (Optional)</label>
+          <input type="hidden" id="settle-account" value="">
+          <div class="tx-wallet-strip" id="settle-account-strip" role="radiogroup" aria-labelledby="settle-account-label"></div>
+        </div>
+
+        <p class="form-error hidden" id="settle-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-settle-modal">Cancel</button>
+          <button type="submit" class="primary-button" id="settle-submit-btn">Confirm Settle <span>✓</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Manage Categories Bottom Sheet / Modal -->
+  <div class="modal-backdrop hidden" id="category-modal" role="presentation">
+    <section class="modal wallet-modal" role="dialog" aria-modal="true" aria-labelledby="categoryModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">CUSTOM CATEGORIES</p><h2 id="categoryModalTitle">Manage categories</h2></div>
+        <button class="icon-button close-button" id="close-category-modal" aria-label="Close">×</button>
+      </div>
+
+      <div class="wallet-list" id="category-list"></div>
+
+      <form id="category-form" class="wallet-form">
+        <div class="wallet-form-head">
+          <strong>Add custom category</strong>
+          <span class="category-preview-pill" id="category-preview-pill" style="--cat-color:#30d158">
+            <span class="preview-dot"></span>
+            <span id="category-preview-text">☕ Preview</span>
+          </span>
+        </div>
+        <div class="form-row">
+          <div>
+            <label class="form-label" for="category-name">Category Name</label>
+            <input class="form-input" id="category-name" type="text" placeholder="e.g. Subscriptions, Coffee" maxlength="40" required>
+          </div>
+          <div>
+            <label class="form-label" for="category-type">Type</label>
+            <select class="form-input" id="category-type">
+              <option value="EXPENSE">Expense</option>
+              <option value="INCOME">Income</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="emoji-picker-wrap" id="emoji-picker-wrap">
+            <label class="form-label" for="category-emoji-trigger">Emoji / Icon</label>
+            <input type="hidden" id="category-emoji" value="☕">
+            <button type="button" class="emoji-trigger-btn" id="category-emoji-trigger" aria-expanded="false" aria-controls="category-emoji-popover">
+              <span class="emoji-current" id="category-emoji-current">☕</span>
+              <span class="emoji-trigger-text">Choose icon</span>
+              <span class="emoji-chevron">▾</span>
+            </button>
+            <div class="emoji-popover hidden" id="category-emoji-popover" role="dialog" aria-label="Choose category icon">
+              <input type="text" class="form-input emoji-custom-input" id="category-emoji-custom" placeholder="Filter or paste custom emoji..." maxlength="8" aria-label="Filter or paste custom emoji">
+              <div class="emoji-grid-groups" id="emoji-grid-groups"></div>
+            </div>
+          </div>
+          <div>
+            <label class="form-label" for="category-color">Color</label>
+            <div class="category-color-row" id="category-color-row">
+              <button type="button" class="wallet-color-swatch category-color-swatch active" data-cat-color="#30d158" style="--swatch:#30d158" aria-label="Emerald"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#38bdf8" style="--swatch:#38bdf8" aria-label="Sky"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#f472b6" style="--swatch:#f472b6" aria-label="Pink"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#fbbf24" style="--swatch:#fbbf24" aria-label="Amber"></button>
+              <button type="button" class="wallet-color-swatch category-color-swatch" data-cat-color="#a78bfa" style="--swatch:#a78bfa" aria-label="Violet"></button>
+              <input type="hidden" id="category-color" value="#30d158">
+              <button type="button" class="custom-color-trigger" id="category-custom-color-btn" aria-expanded="false" aria-controls="shared-color-popover" aria-label="Choose custom category color" title="Custom color"><span>+</span></button>
+            </div>
+          </div>
+        </div>
+        <p class="form-error hidden" id="category-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-category-modal">Close</button>
+          <button type="submit" class="primary-button" id="category-submit-btn">Add category <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Edit Profile Bottom Sheet / Modal -->
+  <div class="modal-backdrop hidden" id="profile-modal" role="presentation">
+    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="profileModalTitle">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="modal-heading">
+        <div><p class="eyebrow">ACCOUNT SETTINGS</p><h2 id="profileModalTitle">Edit profile</h2></div>
+        <button class="icon-button close-button" id="close-profile-modal" aria-label="Close">×</button>
+      </div>
+      <form id="profile-form">
+        <label class="form-label" for="profile-name">Full Name</label>
+        <input class="form-input" id="profile-name" type="text" placeholder="Your full name" maxlength="100" required>
+        <p class="form-error hidden" id="profile-form-error" role="alert"></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" id="cancel-profile-modal">Cancel</button>
+          <button type="submit" class="primary-button">Save changes <span>→</span></button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- Shared Custom Dark-Mode Color Picker Popover -->
+  <div class="color-popover hidden" id="shared-color-popover" role="dialog" aria-label="Choose custom color">
+    <div class="color-popover-head">
+      <span class="color-popover-title">Custom Color</span>
+      <span class="color-popover-preview-pill" id="color-popover-preview-pill">
+        <span class="color-popover-preview-dot" id="color-popover-preview"></span>
+        <span id="color-popover-hex-label">#30d158</span>
+      </span>
+    </div>
+    <div class="color-spectrum-box" id="color-spectrum-box" role="slider" aria-label="Color saturation and brightness" tabindex="0">
+      <span class="color-spectrum-handle" id="color-spectrum-handle"></span>
+    </div>
+    <input type="range" class="color-hue-slider" id="color-hue-slider" min="0" max="360" value="142" aria-label="Color hue">
+    <div class="color-popover-hex-row">
+      <input type="text" class="form-input color-hex-input" id="color-popover-hex" placeholder="#30d158" maxlength="7" aria-label="Hex color code">
+      <button type="button" class="primary-button color-apply-btn" id="color-popover-apply">Apply</button>
+    </div>
+  </div>
+
   <div class="toast hidden" id="toast" role="status"><span>✓</span><p>Transaction added successfully</p></div>
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="vendor/jspdf.plugin.autotable.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
